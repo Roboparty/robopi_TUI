@@ -21,6 +21,8 @@ robopi-tui (1.1.11) unstable; urgency=medium
     in TUI/executor subprocesses to avoid world-writable __pycache__ under adb shell.
   * Update unit tests for the 66-plugin catalog, RP014 v2.0 API, Jetson filtering,
     RP056 dependency, and RP062 cache security.
+  * RP002: accept VENDOR `robo-os` from the build as well as the legacy
+    `roboparty-os` value in consistency mode.
 
  -- MsFANRUI <3157422574@qq.com>  Fri, 11 Dec 2026 13:37:00 +0800
 
