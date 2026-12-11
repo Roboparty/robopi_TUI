@@ -1,142 +1,230 @@
 # RoboPi TUI
 
-RoboPi 板端配置与测试插件系统。`sudo robopi-tui` 打开终端界面；上位机也可通过 ADB 调用板端 JSON 接口。TUI 只显示插件目录、收集参数、确认主动操作和展示报告。检测、配置与诊断都由编号插件执行。
+RoboPi 板端诊断、测试与配置插件系统（Debian `Architecture: all` 包，`robopi-tui`）。
 
-## 贡献者快速开始
+系统面向 RoboParty 嵌入式板卡（`robopi2`、`rdkx5`、`opi5pro`、`jetson` 系列如 Jetson Orin NX / Nano / AGX Orin），也支持在通用 Linux（x86/amd64）主机上运行通用检查项。TUI 前端本身不写死任何插件编号，仅负责目录展示、参数收集、风险确认与结果渲染；具体检测、诊断与配置全部由编号插件或板端持久任务后端执行。
 
-在本仓库根目录操作。离线单元测试需要 Python 3 和 `python3-yaml`；构建 Debian 包还需要 `debhelper`。**修改现有插件**时，先从[状态清单](plugins/STATUS.md)找到编号，再打开对应的 `plugins/NNN-name.py`：修改顶层 `PLUGIN` 字典中的显示信息、`documentation` 判据或参数声明，并在同一文件修改 `probe()` 等实际逻辑。只改 `documentation.criterion` 不会改变检测行为；只改检测逻辑也不会自动更新判据。若是板端临时改元数据，可用 `sudo robopi-tui` → **Plugin metadata**；该菜单不能修改插件代码，且软件包升级可能覆盖板端改动。
+## 使用方式概览
 
-**新增插件**从未注册的示例复制；下面的 `RP057` 仅是当前编号状态下的示例，动手前先核对[状态清单](plugins/STATUS.md)和文件名，选下一个未使用编号。不要复用或重排旧编号。
+| 入口 | 命令 | 用途 |
+| --- | --- | --- |
+| 交互终端 UI | `sudo robopi-tui` | 基于 `dialog` 的交互菜单，支持分类浏览、参数表单、人类可读结果表格与 Raw JSON 切换。 |
+| 命令行元数据查询 | `robopi-tui --version` / `robopi-tui --list-features` | 查看包版本（源自 `debian/changelog`）或按分类列出已安装插件名称。 |
+| 插件执行器 CLI（schema v3） | `python3 loader/plugin_executor.py --env tui\|csharp --list\|--run <ID\|all>` | 面向脚本与上位机的 JSON 列表/执行接口，支持参数校验、依赖调度与报告归档。 |
+| 持久任务 JSON-RPC 2.0（protocol v1） | `robopi-tui rpc --protocol 1` | 供 RoboParty Studio 等上位机经 ADB 调用的公共协议，任务由 systemd 后台托管。详见 [命令行接口与兼容规范](docs/命令行接口与兼容规范.md)。 |
+| 旧版 Studio API v1 | `python3 loader/studio_api.py ...` | 兼容旧客户端的保留入口，新接入请使用 `robopi-tui rpc --protocol 1`。 |
 
-```bash
-cp loader/examples/057-example.py plugins/057-machine_id.py
-# 编辑新文件：文件名 057 对应 PLUGIN['id'] = 'RP057'；实现 probe()，填写真实判据
-python3 loader/plugin_validator.py
-python3 loader/generate_plugin_status.py --write
-python3 loader/generate_plugin_status.py --check
-# 本地保留 loader/tests/ 时运行回归测试
-python3 -m unittest discover -s loader/tests -v
-python3 loader/plugin_executor.py --list --no-save
-```
+安装后的默认路径前缀为 `${ROBOOS_PREFIX:-/opt/roboparty}`：
+- 可执行入口：`${ROBOOS_PREFIX:-/opt/roboparty}/bin/robopi-tui`（系统兼容链接 `/usr/bin/robopi-tui`）
+- 模块与插件：`${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/{loader,plugins,scripts}/`
+- 文档与变更日志：`${ROBOOS_PREFIX:-/opt/roboparty}/share/doc/robopi-tui/`
 
-复制的示例只返回 `skip`，不能直接作为完成的测试提交。新项先设 `lifecycle='testing'`，按真实板卡填 `station`、按实际支持情况填 `clients`，主动操作只能由 TUI 调用；新增或修改判据时补充离线单元测试。`--list` 只读取元数据，不执行插件；确需单项实测时，用 `--run RPnnn --no-save`，先确认该项的 `safety`、依赖和现场条件。不要用 `--run all` 验证新插件。完整源码示例、字段解释、参数传递和验收流程见[插件开发教程](plugins/README.md)。
+---
 
-## 架构
+## 快速开始
 
-| 路径 | 职责 |
-| --- | --- |
-| `TUI/robopi-tui` | 终端入口与主菜单。 |
-| `TUI/plugin_test_menu.py` | 插件测试目录、参数表单与结果展示。 |
-| `loader/plugin_catalog.py` | 静态读取插件元数据、检查能力与依赖、生成目录。 |
-| `loader/plugin_executor.py` | 独立进程执行、依赖调度、JSON 接口、报告归档。 |
-| `loader/package_version.py` | 从源码或安装包的 Debian changelog 读取统一的 TUI 版本。 |
-| `loader/plugin_metadata.py` | 插件元数据查看与编辑菜单、字段校验及源码写回。 |
-| `loader/plugin_validator.py` | 静态检查插件格式，不执行板端检测或配置。 |
-| `loader/generate_plugin_status.py` | 从各插件的文档元数据生成并检查状态清单。 |
-| `loader/plugin_helpers.py` | 插件共享的参数解析、结果构造、文本读取及原子写文件。 |
-| `loader/examples/` | 未注册的插件编写示例。 |
-| `loader/tests/` | 主机侧 `unittest` 测试，不进入板端软件包。 |
-| `plugins/` | `RP001`–`RP059` 的测试和配置动作；详见[状态清单](plugins/STATUS.md)与[字段说明](plugins/README.md)。 |
-
-元数据编辑的调用路径是 `TUI/robopi-tui` 主菜单 → `loader/plugin_metadata.py` 中的 `manage_plugins()` → `plugins/NNN-*.py` 中的 `PLUGIN` 字典。菜单实现仍在 loader 模块内，TUI 入口只负责调用；没有单独的元数据编辑前端文件或插件 `.json` 文件。
-
-原 `compat/robopi-config` 与 TUI 内的配置/串口实现已从源码和安装包移除。Raspberry Pi 专属的 beta 仓库、Pi 桌面会话切换与启动固件设置不属于 RoboPi2 功能。
-
-## 板端功能
-
-| 类别 | 插件覆盖 |
-| --- | --- |
-| 系统 | 温度、镜像身份、APT、包列表、序列号、SSH、启动目标、主机名、CPU、密码、自动登录、sudo、journald、根目录 Overlay、启动分区写保护、TUI 更新。 |
-| 网络 | 接口清单、指定接口 Ping、APT 源、Wi-Fi、代理、网卡命名、省电与链路本地回退。 |
-| 接口 | CAN、ADB gadget、USB/USB-CAN、GPIO、设备树 Overlay、VNC。 |
-| 串口 | 端口清单、getty、收发/回环/互测、RS485 收发。 |
-| 显示与本地化 | DRM 连接/模式、X11/Labwc 熄屏、区域设置、时区。 |
-| 外设 | Addon、灯板、BMS、HiPNUC、HPM 固件、can0-can3 电机参数部署及 HPM 复位压测。 |
-
-包为 `Architecture: all`：arm64 板卡显示全部插件；非 arm64 主机（x86/amd64）只列出并运行 `generic=True` 的插件（当前 29 项），板卡专用项不会出现。检测可用 `RP_TUI_GENERIC=1/0` 强制覆盖，主机侧测试固定为 `0`。
-
-插件头部的字面量 `PLUGIN` 声明编号、板卡集合 `station`、客户端集合 `clients`、编写人、名称、文档标题与判据、版本、生命周期、`kind`、`generic`、`category`、`batch`、风险、能力要求、依赖、超时、确认文案与输入字段。当前共 58 项。跨板卡通用项声明 `['robopi2', 'rdkx5', 'opi5pro']`；仅 RoboPi2 的 HPM 复位压测、HPM 刷写和 can0-can3 LRO 参数写入声明 `['robopi2']`。编写人均为 `wentywenty`，生命周期均为 `testing`。硬件专项测试必须动态检测实际接口/设备，不存在时返回 `skip`，不得把 RoboPi2 的固定接口、VID/PID、镜像版本或配置套到其他板卡。`kind=test` 用于检测，`kind=action` 用于配置；TUI 从目录动态生成类别和表单，不识别任何插件的固定编号。
-
-加载器用 AST 读取元数据，列目录时不导入插件。每次执行启动独立子进程；依赖项只有 `pass` 才可放行后续项。`--run all` 只选择 `batch=true` 项，仍跳过其中的主动操作。主动项必须明确选编号；TUI 会询问参数和确认。`pass`、`fail`、`needs_review`、`skip`、`error` 是单项结果，整体结果为 `pass`、`fail` 或 `incomplete`。一次 `pass` 不会将 `testing` 自动晋升为 `official`。
-
-## 调用与日志
-
-### 通用任务命令行（robopi-tui 1.1.0 起）
-
-公共入口为 `robopi-tui rpc --protocol 1`，从 stdin 接收一行 JSON-RPC 2.0 请求。支持任务目录/描述、只读参数、任务提交/查询/历史/恢复；TUI 软件版本与通信协议独立。终端插件使用通用 `loader/task_runtime.py`，Studio 是调用者之一。已有 Studio API v1 保留兼容。
-
-完整命令、输入输出、退出码、任务生命周期、兼容矩阵与新增任务步骤见[命令行接口与兼容规范](docs/命令行接口与兼容规范.md)。以下是保留给旧客户端的 API v1 示例。
-
-Studio 通过 ADB 调用固定入口，只传操作名和 UUID，不发送 Python 代码、APT 命令或固件路径。板端采集、版本比较、整条升级/HPM/USB/CAN 流程由 TUI 负责。RP006 和 RP024 终端入口也调用同一持久任务实现；旧 schema v3 执行器仍保留原客户端限制。
+### 1. 板端运行
 
 ```bash
-python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py capabilities
-python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py snapshot
-# 主动操作需要 root；先确认共享网络可达、板卡型号和空间充足
-python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py start pipeline --request-id <唯一UUID>
-python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py status <同一UUID>
-python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py active
-```
-
-允许的操作只有 `packages-check`、`apt-upgrade`、`hpm-flash`、`can-check`、`pipeline`。`snapshot` 只读缓存；`packages-check` 只刷新目标源。普通升级执行全系统 `apt-get --with-new-pkgs upgrade`（允许新依赖、禁止移除），结果只比较 base、bms、analyze、addon、TUI 五包。版本来自 `apt.roboparty.com`，由 python3-apt 按 Debian 规则比较；刷新失败不声明最新。
-
-HPM 操作先刷新源并安装 `roboparty-analyze`，从 `dpkg-query -L` 中选唯一的包内 `ethercanfd_*.bin`，调用 `${ROBOOS_PREFIX:-/opt/roboparty}/bin/flash_hpm.sh`。脚本成功、正常 USB `1209:2323` 连续出现两次、同一 HPM/gs_usb 的 can0–can3 全部出现才通过；不发 CAN 帧、不做 Flash 字节读回。写操作目前限制已核对的 RoboPi2。
-
-1.1.1 起，四路识别与 CAN 配置分开显示。新增只读配置检查按 RoboPi2 默认值核对 UP、FD、1M/5M、MTU 72、队列 10000 和 ERROR-ACTIVE。DOWN、配置不符或信息不足会在参数中明确标记；`can-check`、`hpm-flash`、`pipeline` 存在配置问题时整体为 `needs_review`，并保留刷写与枚举的独立证据。不会自动修改接口或 base 包规则，通信协议仍为 1。
-
-1.0.3 起，包操作前检查日志空间：`/var/log` 可用不足8MiB时，仅检查 `/var/log/robopi/seven-YYYYMMDD-HHMMSS` 及 `/var/log.hdd/robopi` 的旧会话。必须有已结束记录、至少结束60秒、无进程占用、无符号链接或特殊文件、归档期间内容不变，才先压缩归档到私有 `/var/lib/robopi-tui/legacy-log-archives` 再删除旧目录；磁盘镜像同时处理，避免重启回灌。兼容旧 analyze 追加结束记录导致 manifest JSON 格式错误的已知格式。当前 `/home/robo/robopi-logs`、系统日志、APT日志和配置均不在清理范围。空间充足不清理；无法安全释放到至少2MiB时仍中止升级。实现为 `loader/board_log_cleanup.py`，归档路径和删除清单记入任务结果/事件。
-
-`motors.get` 提供只读电机错误/状态快照（只创建驱动并读反馈，不使能、不发送、刷新状态）。`tasks.list` 的 identity 带 `serial`/`serialSource`；`tasks.list`、`snapshot.get` 与任务结果均带 `server` 字段，标识当前前端服务：直接调用 TUI 时为 `robopi-tui`；由 rp_server 代理时为 `rp_server`（rp_server 通过 `RP_TUI_SERVER` 注入）。`start` 返回任务身份，`status` 同时返回阶段事件、终态和结果。最终结论检查 `outcome`（pass/fail/needs_review/error），不能仅看进程退出码。任务与日志在私有 `/var/lib/robopi-tui/studio-jobs/<UUID>/`，由 systemd 瞬态服务托管，断开 ADB/关闭 Studio 不会取消板端写入。相同 UUID 去重，冲突任务拒绝；重连只查询，不重放。升级前冻结 loader/plugins 到任务目录，APT 替换 TUI 不会改变本任务实现；下一次 API 调用读取新安装代码。旧任务归档由维护人员保留/清理，当前不自动删历史。验收索引按 SN 写在 `/var/lib/robopi-tui/acceptance/sn-<serial>/`，无 SN 时回退 `machine-<machineId>/`。
-
-板端重启或进程异常退出会标记 `interrupted` 并锁定新任务。人工检查 `dpkg --audit`、任务日志、USB/CAN 和复位服务后，可用 `studio_api.py acknowledge <UUID>` 确认解除该锁；这个命令不修复系统、不重跑原任务。没有远程强杀升级/烧录接口，Studio 的“停止等待”只解除电脑等待。
-
-实现分工：`loader/task_protocol.py` 管公共协议，`task_catalog.py` 管任务注册，`task_runtime.py` 管持久执行，`studio_api.py` 兼容旧入口；`board_backend.py` 管流程与判定，`board_snapshot.py` 管只读参数，`board_packages.py` 管源和版本。后端与协议测试位于 `loader/tests/test_studio_backend.py`、`test_task_protocol.py`。
-
-```bash
+# 打开交互终端（只读检测也可非 root 运行，主动修改项需 sudo）
 sudo robopi-tui
+
+# 查看版本与功能清单
 robopi-tui --version
+robopi-tui --list-features
+
+# 通过执行器查看目录或单项运行（--no-save 不写报告归档）
 python3 loader/plugin_executor.py --list --no-save
 python3 loader/plugin_executor.py --run RP001 --no-save
 python3 loader/plugin_executor.py --env csharp --list --no-save
 ```
 
-TUI 的标题、背景栏和 `--version` 都从 `debian/changelog` 读取包版本；安装后读取随包安装到 `${ROBOOS_PREFIX:-/opt/roboparty}/share/doc/robopi-tui/` 的 `changelog`，不用在 Python 中另写版本号。TUI 默认只显示 `official` 项；主菜单切换 **Developer mode** 可查看全部 58 项，包括测试中、废弃和仅 C# 项。废弃项和仅 C# 项在 TUI 中不能运行。当前全部为 `testing`，所以要从开发者模式进入测试目录。插件各自维护 `PLUGIN['version']`，在菜单和报告中独立显示。主菜单的 **Plugin metadata** 可查看插件元数据；用 `sudo robopi-tui` 可以编辑生命周期和其他字段。编辑菜单与写入逻辑仍在 `loader/plugin_metadata.py`；字段以 JSON 格式展示和输入，实际写回的是 `plugins/` 中对应 `.py` 文件的 `PLUGIN` 字典，没有单独的插件 `.json` 文件。详细规则见[字段说明](plugins/README.md)，各项状态与判据见[自动生成清单](plugins/STATUS.md)。
+### 2. 贡献者修改或新增插件
 
-ADB 上位机可调用 `python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/plugin_executor.py --env csharp --client-id LINE-PC-01 --list` 或 `--run RP001`。交互入口是 `${ROBOOS_PREFIX:-/opt/roboparty}/bin/robopi-tui`，系统兼容命令为 `/usr/bin/robopi-tui`。从旧包升级的外部调用方需将脚本路径 `loader/runner.py` 改为 `${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/plugin_executor.py`；JSON 参数与返回格式未因文件重命名改变。`schema_version` 为 **3**；`--list` 返回 `tests[]`，`--run` 返回设备身份、时间、整体结论、计数及 `results[]`。C# 目录只包含允许该客户端的 23 项；配置动作与主动测试仅允许 TUI，调度器会拒绝 C# 指定运行。`--env` 是调用方声明，不是身份认证。进程退出码 0 仅表示报告生成，调用方必须检查 `outcome` 和每项 `result`。带 `secret` 字段的插件只能用 `--params-stdin` 从标准输入传 JSON，避免敏感值出现在进程命令行和报告中；目录的 `inputs[].when` 决定条件字段是否显示。
+在仓库根目录操作。本地静态校验与单元测试需要 Python 3 和 `python3-yaml`；构建 Debian 包需要 `debhelper`。
 
-每次执行生成一份 `/var/lib/robopi-tui/reports/<时间>_<run_id>.json`；顶层 `tui_version` 来自 changelog，`results[]` 每项均保存插件完整元数据快照 `plugin`（含独立版本、判据、安全等级、依赖和参数声明）、脱敏的实际输入 `parameters`、`exit_code`、结果、`details` 与带 UTC 时间戳的 `logs`。插件返回 `error` 时，其诊断 `details` 也保留。TUI 结果页展示这些字段和全部捕获日志，C# 客户端可从 JSON 响应读取同一内容。stdout/stderr 时间戳是执行器捕获时刻，不是每行原始产生时间；插件内部子命令的输出以插件写入 `details` 或 stderr 的内容为准。
-
-报告以私有权限原子写入，`/var/lib/robopi-tui/reports/calls/` 保存调用索引、TUI 版本及对应的 `report_path`。HPM 复位压测另存到 `hpm-reset-stress/<UTC年月日_时分秒>_<8位随机ID>/`：`result.log` 记录逐轮结果，`result.json` 记录汇总、失败阶段和清理结果；`initial/`、失败轮、每十轮及末轮保存 USB/CAN JSON、lsusb 和 dmesg 快照。旧版 `usb-stress/` 日志保留。电机参数部署另存配置快照和完整脚本日志到 `motor-params/<UUID>/`。`--no-save` 仍返回完整 JSON，但不归档主报告和调用记录，也不控制插件自身日志。已声明的 `secret` 输入原值和秘密默认值会脱敏；插件仍不应输出派生的敏感数据。
-
-## 操作边界
-
-`RP006` 执行 APT 更新与升级；`RP014` 复位 HPM MCU，默认 100 次，可选 1–100 次；`RP024` 擦写 HPM Flash；`RP025` v2 调用随包安装的运控脚本 `scripts/deploy_motorlro_params.py --mode write --config <配置快照> --parallel`，并限定为实际配置中的 can0-can3。不同 CAN 总线并行，同一路电机逐台处理；只处理 YAML 中列出的 LRO 电机，不扫描未配置的电机。写入内容包含 Kt、MIT 范围、电流范围、CAN_TIMEOUT=0（关闭超时保护）、公共和型号专用 Pn 参数、PnE71。脚本读回失败则报告失败，其他总线可能已经写入成功。操作前停止运控并核对实际机器人配置，成功后必须重新给电机上下电；即时读回不证明断电保持。
-
-RP014 v2 仅适用于当前 RoboPi2 的 GPIO4_B5 → HPM 复位连接，通过 `/sys/class/leds/hpm_reset/brightness` 写 `0` 保持复位 2 秒，写 `1` 释放；不会操作 GPIO1_D2 或 USB Hub。先停止运控，在 Developer mode → USB 中选择 RP014 并设置次数。前置检查为 RP013；执行时持有共享维护锁，暂时停止原本正在运行的 `hpm-sreset.service`，结束后恢复。要求 `hpm_boot_enable=0`、复位空闲值为 `1`，且初始 HPM 和四路 CAN 已就绪。每轮确认 HPM USB 消失，释放后等待最多 15 秒恢复同一序列号、同一 USB 端口、`gs_usb` 的 can0–can3 UP，并连续两次采样稳定；普通单轮失败会记录并继续。测试不发 CAN 帧，不证明电机通信。异常、SIGINT/SIGTERM 取消时尝试释放复位并恢复监控，恢复失败单独报错；断电或 SIGKILL 无法执行清理。该项不参与 `--run all`。
-
-RP025 使用方式：`sudo robopi-tui`，打开 Developer mode，进入 Motor，选择 RP025，然后选择“24 自由度 (rp1_24dof)”“28 自由度 (rp1)”或“自定义路径”。前两项自动查找对应的 `robot.yaml`，只有自定义选项需要输入绝对路径。查找范围为 `${ROBOOS_PREFIX:-/opt/roboparty}/share/roboparty_inference/robots`，以及当前目录、`${ROBOOS_PREFIX:-/opt/roboparty}`、`/root`、`/home/*` 下的 `roboparty_deploy/src/inference/robots` 或 `src/inference/robots`。没有匹配或存在多份不同文件时停止并提示手动指定，不会跨型号回退。实际路径保存在运行结果中。命令行仍可使用 `python3 loader/plugin_executor.py --run RP025 --motor-config /实际路径/robot.yaml`；旧版单电机 `--motor-interface/--motor-id/--motor-isolated` 参数已移除，旧调用会报错而不会被扩大为全机写入。脚本需要 `can-utils`；未知型号、重复或非法 ID、空目标及未启用的目标接口会在写入前报错。RP025 仍不会随 `--run all` 执行。
-
-RP025 使用 1.1.3 的共享维护锁，写参期间与遵守该锁的运控和维护任务互斥；锁被占用时不启动写参。它仍是板卡专用插件，通用 x86 菜单不显示且执行器拒绝执行；报告沿用上游按序列号保存验收记录的机制。`can-utils` 沿用上游的推荐依赖，缺失时需要安装后再运行。
-
-2026-10-22 can0 事故后，CAN 波特率/重启、电机使能与运动、头部电机查询、电机/CAN 压力发帧仍保持锁定，不得通过插件绕开。HiPNUC 版本与波特率查询也尚未完成板端验收。RP026–RP059 是迁移后的新插件，主机侧测试和打包成功不代表实机配置生效；现场应逐项验收。现有 CI 没有 RoboPi 实机、工装或 Windows C# 前端，不能把当前结果作为产线终检放行依据。
-
-## 构建
+- **修改现有插件**：先在 [plugins/STATUS.md](plugins/STATUS.md) 中查找编号，再编辑对应的 `plugins/NNN-name.py`。调整判据时必须同步更新顶层 `PLUGIN['documentation']['criterion']` 与 `probe()` 实际逻辑——只改文档不会改变行为，只改代码也不会自动刷新清单。
+- **新增插件**：先核对 [plugins/STATUS.md](plugins/STATUS.md) 选择下一个未占用编号（`RP057` 保留给模板示例，`RP060`–`RP067` 已占用，当前新增请从 **`RP068`** 起；不得复用或重排旧编号），从 `loader/examples/057-example.py` 复制后改写：
 
 ```bash
+cp loader/examples/057-example.py plugins/068-example_check.py
+# 编辑新文件：文件名 068 对应 PLUGIN['id'] = 'RP068'；实现 probe() 并填写真实判据
+python3 loader/plugin_validator.py
+python3 loader/generate_plugin_status.py --write
+python3 loader/generate_plugin_status.py --check
+# 本地保留 loader/tests/ 时运行单元测试
+python3 -m unittest discover -s loader/tests -v
+python3 loader/plugin_executor.py --list --no-save
+```
+
+注意事项：
+- 示例模板默认只返回 `skip`，不可直接提交。新插件初始 `lifecycle` 设为 `'testing'`，按实际支持板卡填写 `station`，按实际客户端填写 `clients`（所有 `kind='action'` 或 `safety='active'` 项只能声明 `['tui']`）。
+- `--list` 仅通过 AST 读取元数据，不会执行插件代码；实机验证时请使用 `--run RPnnn --no-save` 指定单项并先确认 `safety`、依赖和现场条件，**不要用 `--run all` 验证新插件**。
+- 完整源码模板、`PLUGIN` 字段规范、参数声明与验收流程见 [plugins/README.md](plugins/README.md)。
+
+---
+
+## 目录与架构
+
+| 路径 | 职责 |
+| --- | --- |
+| `TUI/robopi-tui` | CLI 与 `dialog` 主菜单入口（`rpc` 子命令绕过 TUI 依赖直接分发到 `task_protocol.py`）。 |
+| `TUI/plugin_test_menu.py` | 插件目录菜单、动态输入表单、主动操作二次确认与执行调度。 |
+| `TUI/result_formatter.py` | 插件结果人类可读摘要、对齐表格格式化与 Raw JSON 切换支持。 |
+| `loader/plugin_catalog.py` | AST 静态解析 `PLUGIN` 字典、硬件/平台能力检查、非通用插件 `station` 校验、产品能力门控与依赖拓扑排序。 |
+| `loader/plugin_executor.py` | 独立子进程执行、依赖放行、参数校验与 `secret` 脱敏、schema v3 JSON 输出、报告归档与验收索引写入。 |
+| `loader/board_context.py` | 动态板型识别（`robopi2` / `rdkx5` / `opi5pro` / `jetson`）、镜像家族识别（`armbian` / `jetson` / `generic`）与 CAN 接口查询。 |
+| `loader/product_profile.py` | 从 `/etc/roboparty/product.json` 读取产品能力配置，按板型提供默认能力门控。 |
+| `loader/package_version.py` | 唯一版本号来源，直接从 `debian/changelog` 解析包版本。 |
+| `loader/roboos_env.py` | 解析 `${ROBOOS_PREFIX:-/opt/roboparty}` 安装前缀。 |
+| `loader/plugin_metadata.py` | 交互式插件元数据查看/编辑菜单，校验后直接写回 `plugins/NNN-*.py` 中的 `PLUGIN` 字典。 |
+| `loader/plugin_validator.py` | 静态契约检查器（不执行任何插件代码）。 |
+| `loader/generate_plugin_status.py` | 从各插件 `PLUGIN` 元数据生成并核对 [plugins/STATUS.md](plugins/STATUS.md)。 |
+| `loader/plugin_helpers.py` | 插件共享工具：`plugin_params`、`result`、`read_text`、`atomic_write`。 |
+| `loader/task_protocol.py`、`task_catalog.py`、`task_runtime.py`、`studio_api.py` | JSON-RPC 2.0 协议分发、任务注册、systemd 瞬态服务持久运行时、共享维护锁及旧版 API v1 兼容适配器。 |
+| `loader/board_backend.py`、`board_snapshot.py`、`board_packages.py`、`board_log_cleanup.py`、`apt_prepare.py`、`motor_status.py`、`acceptance.py`、`software_sn.py` | 板端快照、APT 源与内核钉扎准备、全系统升级、HPM 刷写与 CAN 检查、旧日志安全清理、电机只读状态、按 SN 验收索引、整机软件 SN 密钥派生。 |
+| `plugins/` | 66 项编号插件（`RP001`–`RP067`，不含保留号 `RP057`）。见 [plugins/STATUS.md](plugins/STATUS.md) 与 [plugins/README.md](plugins/README.md)。 |
+| `scripts/` | 独立运维/产线脚本：`deploy_motorlro_params.py`（见 [scripts/README.md](scripts/README.md)）、`provision_software_sn.py`。 |
+| `loader/examples/` | 未注册插件模板（`057-example.py`）。 |
+| `loader/tests/` | 主机侧 `unittest` 回归测试（仅本地保留，不纳入 Git 跟踪、不随 `.deb` 分发）。 |
+| `debian/` | Debian 打包规则、依赖与变更日志。 |
+
+> 元数据编辑的调用路径为：`TUI/robopi-tui` 主菜单 → **Plugin metadata** → `loader/plugin_metadata.py:manage_plugins()` → 校验并写回 `plugins/NNN-*.py` 顶层 `PLUGIN` 字典，不存在独立的插件 `.json` 文件。板端修改可能在软件包升级时被覆盖，持久变更请提交源码。
+
+---
+
+## 插件系统与功能覆盖
+
+当前共包含 **66 项**插件（`RP001`–`RP067`，`RP057` 保留为示例模板），其中 `test` 42 项、`action` 24 项；`generic=True` 35 项；支持 C# 客户端调用 33 项；当前生命周期均为 `testing`。
+
+### 功能类别
+
+| 类别 | 覆盖内容 |
+| --- | --- |
+| **System** | 板卡温度、镜像出厂身份（Armbian / Jetson L4T）、已安装 RoboParty 包、APT 更新与升级、板卡序列号、SSH、启动目标、主机名、CPU 调频、密码、自动登录、sudo、journald、根目录 Overlay、启动分区写保护、TUI 更新、整机软件 SN、产品身份初始化、Systemd 失败服务、Jetson GPU/CUDA/TensorRT 实算检测、系统基础资源快照。 |
+| **Network** | 接口清单（驱动/速率/IPv4）、RoboParty APT 源、指定接口 Ping、Wi-Fi 连接与只读诊断、蓝牙只读诊断、代理、可预测网卡名、Wi-Fi 省电、链路本地回退。 |
+| **Hardware** | PCIe 设备与驱动绑定、RTC 实时时钟与掉电保持检查。 |
+| **Interfaces & CAN** | CAN 接口清单、HiPNUC udev/波特率/固件、ADB gadget 状态与控制、GPIO 快照、设备树 Overlay、VNC、HPM EtherCANFD 刷写、Jetson CAN 引脚复用只读核查。 |
+| **USB** | USB 设备清单、USB 3.0 扩展坞与 SuperSpeed 外设、GSUSB USB-CAN 接口、RoboPi2 HPM 复位与恢复压力测试。 |
+| **Serial** | 串口清单、串口 getty、串口收发/回环/互测、RS485 收发。 |
+| **Display & Localisation** | DRM 连接与模式（含 Jetson 显示模块服务根因诊断）、X11/Labwc 熄屏、时区、区域设置。 |
+| **Addon / BMS / Motor** | 灯板与 Addon 就绪/LED 目视/SIG 输出、BMS 端口/实时数据/固件/重启、电机错误只读快照、RoboPi2 can0–can3 LRO 电机参数批量写入。 |
+
+### 平台适配与三层过滤
+
+1. **架构过滤（`generic`）**：
+   - arm64 板卡暴露全部插件；
+   - 非 arm64 主机（x86/amd64）只列出并运行 `generic=True` 的插件（当前 35 项），板卡专用项隐藏。
+   - 可用环境变量 `RP_TUI_GENERIC=1/0` 覆盖自动判定（主机侧测试通常固定为 `0`）。
+2. **板卡 `station` 匹配**：
+   - `loader/board_context.py` 按 `/etc/armbian-release` → `/proc/device-tree/model` → `/etc/nv_tegra_release` 动态识别当前板型（`robopi2`、`rdkx5`、`opi5pro`、`jetson`）。
+   - 对于 `generic=False` 的板卡专用插件，`loader/plugin_catalog.py` 会校验当前板型是否在 `PLUGIN['station']` 中；不在则标记为不可用（缺失 `station:<board>`）并跳过。
+   - 当前分布：四板通用 48 项、`robopi2/rdkx5/opi5pro` 13 项、仅 `robopi2` 3 项（`RP014`、`RP024`、`RP025`）、仅 `jetson` 2 项（`RP062`、`RP066`）。
+3. **运行能力与产品门控（`requires` + `capabilities`）**：
+   - `requires` 检查当前系统是否存在对应硬件或工具（`thermal`、`network`、`usb`、`can`、`udc`、`drm`、`gpio`、`serial`、`apt`、`jetson`、`pcie`、`rtc`、`systemd`），缺失则跳过。
+   - `capabilities` 按 `/etc/roboparty/product.json` 进行产品级裁剪（支持 `bms`、`camera`、`addon`、`hipnuc`、`hpm`、`lro`、`adb`、`head`、`hand`、`lidar`）。未配置时按板型推导默认值：`robopi2`/`opi5pro`→`rp1`、`rdkx5`→`rpo`、`jetson`→`jetson`（仅 `adb=True`，其余外设能力默认 `False`）。
+
+### TUI 展示与执行语义
+
+- **菜单可见性**：TUI 默认仅显示 `official` 插件；当系统中尚无任何 `official` 插件时，主菜单自动回退显示 `testing` 插件并给出提示；切换 **Developer mode** 可浏览全部 66 项（含 `All plugins`、`deprecated` 和仅 C# 项）。废弃项和仅 C# 项在 TUI 中禁止运行。
+- **终端体验**：弹窗尺寸随终端大小动态调整；运行期间显示进度提示框；执行完成后通过 `TUI/result_formatter.py` 渲染摘要和对齐表格，并可通过底部 **Raw JSON** 按钮切换原始 JSON 报告。
+- **隔离与结果语义**：
+  - 每次插件运行均启动独立子进程并启用 `PYTHONDONTWRITEBYTECODE=1`（防止在 `adb shell` 等环境下生成全局可写 `__pycache__`）。
+  - 前置依赖仅在 `pass` 时放行后续项；`--run all` 只运行 `batch=True` 的非主动项，`active` 项必须显式指定编号。
+  - 单项状态为 `pass`、`fail`、`needs_review`、`skip`、`error`；整体结论为 `pass`、`fail`、`incomplete`。单次 `pass` 不会自动将 `testing` 晋升为 `official`。
+  - 硬件专项插件必须动态探测设备，不存在时返回 `skip`，不得把单板固定接口或 VID/PID 硬编码到跨板插件中。
+
+---
+
+## 接口、持久任务与日志归档
+
+### 1. 插件执行器 JSON CLI（schema v3）
+
+上位机可通过 ADB 直接调用执行器：
+
+```bash
+python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/plugin_executor.py \
+  --env csharp --client-id LINE-PC-01 --list
+
+python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/plugin_executor.py \
+  --env csharp --client-id LINE-PC-01 --run RP001 --no-save
+```
+
+- `schema_version` 为 **3**；`--list` 返回 `tests[]`，`--run` 返回设备身份、起止时间、整体 `outcome`、计数及 `results[]`。
+- `--env csharp` 目录仅包含允许 C# 调用的 **33 项**只读/查询插件；所有配置动作和 `active` 项均限定 `clients=['tui']`，调度器会拒绝 C# 执行。
+- 进程退出码 `0` 仅表示成功生成报告，调用方必须检查顶层 `outcome` 与每项 `results[].result`。
+- 含 `secret` 字段的插件只能通过 `--params-stdin` 传入 JSON，参数原值与秘密默认值在报告中自动脱敏；`inputs[].when` 控制条件字段显示。
+- 历史兼容：旧版 `loader/runner.py` 已更名为 `loader/plugin_executor.py`，JSON 协议未变。
+
+### 2. 持久任务 JSON-RPC 2.0（`robopi-tui rpc --protocol 1`）
+
+公共任务入口无 HTTP 服务、无常驻端口，每次调用从 stdin 读取一行 JSON-RPC 2.0 请求并向 stdout 输出一行响应。完整协议、方法清单、错误码与兼容矩阵见 [docs/命令行接口与兼容规范.md](docs/命令行接口与兼容规范.md)。
+
+核心机制：
+- **允许任务**：`packages-check`、`apt-upgrade`、`hpm-flash`、`can-check`、`pipeline`（`RP006`、`RP024` 终端插件也复用同一持久任务后端）；另提供只读 `snapshot.get` 与只读 `motors.get`（仅读取驱动反馈，不使能、不发送 CAN 帧）。
+- **APT 升级准备（1.1.9 起）**：`loader/apt_prepare.py` 在升级前自动钉扎 Armbian rockchip64 内核/DTB（`/etc/apt/preferences.d/robopi2-kernel.pref`）、将 `ros2.sources` 切换至 TUNA 镜像并按需对齐内核版本；系统升级使用 `apt-get --with-new-pkgs --no-remove` 与 `--force-confnew`，结果核对 `roboparty-base`、`roboparty-bms`、`roboparty-analyze`、`robopi-addon`、`robopi-tui` 五包。
+- **HPM 与 CAN 配置检查**：HPM 刷写自动选择 `roboparty-analyze` 包内唯一 `ethercanfd*.bin` 并调用 `flash_hpm.sh`，核验正常 USB `1209:2323` 连续两次出现且同一设备 `gs_usb` 下的 `can0`–`can3` 齐备；同时独立只读核查 UP、FD、1M/5M、MTU 72、txqlen 10000 和 `ERROR-ACTIVE`，配置异常时记为 `needs_review` 而不修改接口。
+- **日志空间保护**：包操作前若 `/var/log` 可用不足 8 MiB，`loader/board_log_cleanup.py` 仅对已结束 ≥60 秒、无进程占用且无符号链接的旧 analyze 会话目录安全归档至私有 `/var/lib/robopi-tui/legacy-log-archives/` 后再清理；无法安全释放到 2 MiB 时中止升级。
+- **systemd 后台托管与中断锁**：任务启动前冻结 `loader/` 与 `plugins/` 到私有目录 `/var/lib/robopi-tui/studio-jobs/<UUID>/`，交由 systemd 瞬态服务运行，断开 ADB 或关闭上位机不会取消写入。板端重启或异常退出会置为 `interrupted` 并锁定新任务，须人工核对后调用 `jobs.acknowledge`（或旧入口 `studio_api.py acknowledge <UUID>`）解锁。
+- **代理标识**：返回中的 `server` 字段标识前端服务（直连为 `robopi-tui`，由 `rp_server` 代理时通过 `RP_TUI_SERVER` 注入 `rp_server`）。
+
+旧版 Studio API v1 兼容命令（仅保留给旧客户端）：
+
+```bash
+python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py capabilities
+python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py snapshot
+python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py start pipeline --request-id <UUID>
+python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py status <UUID>
+python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py active
+```
+
+### 3. 报告、验收索引与目录权限
+
+| 路径 | 用途 | 权限策略 |
+| --- | --- | --- |
+| `/var/lib/robopi-tui/reports/<时间>_<run_id>.json` | 插件执行主报告（含 `tui_version`、插件元数据快照、脱敏参数、`details`、带 UTC 时间戳的日志） | 目录 `0755` / 文件 `0644` 原子写入；禁止符号链接及组/全局写（属主或 root 自动收紧）。 |
+| `/var/lib/robopi-tui/reports/calls/` | 调用索引（`--list` 写入失败仅告警不阻断；非 root 在 TUI 中自动加 `--no-save`） | 同上。 |
+| `/var/lib/robopi-tui/acceptance/sn-<serial>/` | 按硬件 SN 归档的轻量验收索引（无 SN 时回退 `machine-<machineId>/`） | 目录 `0755` / 文件 `0644` 原子写入；禁止符号链接及组/全局写。 |
+| `/var/lib/robopi-tui/studio-jobs/<UUID>/` | 持久任务状态、冻结代码快照与事件日志 | 严格私有 `0700` / `0600`（禁止组/全局访问）。 |
+| `/var/lib/robopi-tui/legacy-log-archives/` | 低空间清理时归档的旧 analyze 日志 | 严格私有 `0700`。 |
+| `/var/cache/robopi-tui/gpu` | `RP062` Jetson CUDA 向量加法内核缓存（不可写时回退临时目录） | 严格私有 `0700`。 |
+
+专项日志：`RP014` 复位压测另存于 `reports/hpm-reset-stress/<时间>_<8位ID>/`（含 `result.log`、`result.json` 及关键轮次 USB/CAN/lsusb/dmesg 快照）；`RP025` 电机写参另存配置快照与完整脚本日志于 `reports/motor-params/<UUID>/`。`--no-save` 仅关闭执行器归档，不影响插件自身落盘的专项日志。
+
+---
+
+## 高风险操作与安全边界
+
+- **共享维护控制锁（`/dev/shm/roboparty-control.lock`）**：持久维护任务（`apt-upgrade`、`hpm-flash`、`pipeline`）以及 `RP014`、`RP025` 在执行期间持有共享锁，与遵守该锁的运控及其他维护任务互斥；锁被占用时拒绝启动。
+- **RP014（HPM 复位与恢复压测，仅 RoboPi2）**：通过 `/sys/class/leds/hpm_reset/brightness`（GPIO4_B5）低电平保持 2 秒、高电平释放，默认 100 次（可选 1–100 次）。运行前须停止运控并满足前置 `RP013`；执行期间暂停 `hpm-sreset.service` 并在结束/取消时尝试恢复。每轮核验 HPM 断开并恢复同序列号、同 USB 端口及 `gs_usb` 的 `can0`–`can3` UP（连续两次稳定）；不发送 CAN 帧，不证明电机通信。
+- **RP025（LRO 电机参数批量写入，仅 RoboPi2）**：调用 `scripts/deploy_motorlro_params.py --mode write --config <快照> --parallel`，限定配置中出现的 `can0`–`can3`。TUI 内支持自动查找 `rp1_24dof`、`rp1` 或手填自定义绝对路径（查找范围涵盖 `${ROBOOS_PREFIX:-/opt/roboparty}/share/roboparty_inference/robots` 及常见 `roboparty_deploy` 目录，存在多份不同文件时中止并提示手动指定）。CLI 可使用 `--run RP025 --motor-config /绝对路径/robot.yaml`。需安装 `can-utils`；写入含 `CAN_TIMEOUT=0` 及 Pn 参数，**成功后必须重新给电机上下电**。详见 [scripts/README.md](scripts/README.md)。
+- **RP046（X11/Labwc 熄屏）**：X11 模式原子写入/删除 `/etc/X11/xorg.conf.d/10-blanking.conf`；Labwc 模式管理用户与 greeter 的 autostart。
+- **安全红线（2026-10-22 can0 事故）**：CAN 波特率/重启修改、电机使能与运动、头部电机查询、CAN/电机发帧压测均保持锁定，**严禁通过插件绕开安全限制**。
+- **验收声明**：主机侧单元测试、静态格式校验与 CI 打包成功均不能替代实机与工装验收。
+
+---
+
+## 验证、构建与发布
+
+```bash
+# 1. 静态格式与契约校验（不执行插件）
 python3 loader/plugin_validator.py
 python3 loader/plugin_validator.py --directory loader/examples
+
+# 2. 检查 plugins/STATUS.md 是否与源码同步
 python3 loader/generate_plugin_status.py --check
+
+# 3. 运行本地主机侧单元测试（需保留本地 loader/tests/）
 python3 -m unittest discover -s loader/tests -v
+
+# 4. 构建并安装 Debian 包（Ubuntu / Debian 环境）
 dpkg-buildpackage -us -uc -b
 sudo apt install ../robopi-tui_*_all.deb
 
-# 安装后路径
+# 5. 安装后自检
 ${ROBOOS_PREFIX:-/opt/roboparty}/bin/robopi-tui --version
 python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/plugin_validator.py
 ```
 
-RP046 在 Python 插件内保存 X11 的 DPMS、待机和熄屏配置文本。“关闭熄屏”将其原子写入 `/etc/X11/xorg.conf.d/10-blanking.conf`；“开启熄屏”会删除该文件。Labwc 分支使用自己的 autostart 配置。HiPNUC 帧协议及 USB 枚举逻辑放在各自的测试插件中；`loader/plugin_helpers.py` 只保留跨插件通用的参数、结果、文本读取和文件写入函数。
-
-主机侧测试使用 Python 标准库 `unittest`，源码仅保留在本地 `loader/tests/`，不纳入 Git 跟踪、不随包分发；新克隆仓库不包含该测试目录。本地测试覆盖加载器、执行器、TUI 接线和插件的模拟环境判据，无需增加 `pytest` 依赖。格式检查器只检查静态契约，单元测试与打包成功仍不能代替板端和工装验收。
-
-推送触发 GitHub 托管的 Ubuntu 24.04 runner 构建并上传 Debian 包；`v*` 标签与 Debian changelog 版本匹配时上传到 GitHub Release。构建与发布步骤沿用 `robopi_addon` 的流程，不占用自建 runner。主机单元测试、插件格式检查和状态清单校验需按上方命令在本地运行；当前工作流不执行它们。父仓库 APT 路由仍由其自身 `sync-and-inject` 工作流触发。
+- **本地测试**：`loader/tests/` 使用 Python 标准库 `unittest`（无额外 `pytest` 依赖），仅保存在本地，不纳入 Git 跟踪、不打入 `.deb`。
+- **CI / Release**：推送代码触发 `.github/workflows/build-deb.yml` 在 Ubuntu 24.04 runner 上构建 `.deb`；当 `v*` 标签与 `debian/changelog` 版本号一致时自动发布到 GitHub Release。CI 不运行单元测试与插件校验，推送前请在本地完成上述检查。
