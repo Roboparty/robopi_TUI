@@ -22,7 +22,8 @@ PLUGIN = {
     'version': '1.0',
     'lifecycle': 'testing',
     'safety': 'active',
-    'category': 'Addon',
+    'category': 'addon',
+    'component': ['addon'],
     'batch': False,
     'confirm': 'Set the selected LED pattern? Verify the output visually.',
     'inputs': [

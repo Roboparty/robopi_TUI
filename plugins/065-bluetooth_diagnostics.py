@@ -23,7 +23,8 @@ PLUGIN = {
     'lifecycle': 'testing',
     'generic': True,
     'safety': 'passive',
-    'category': 'Network',
+    'category': 'network',
+    'component': ['rpserver', 'bsp'],
     'requires': [],
     'timeout_s': 10,
     'documentation': {

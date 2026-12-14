@@ -10,6 +10,7 @@ import re
 import subprocess
 import time
 
+from loader import deb_assets
 from loader.plugin_helpers import result
 
 
@@ -19,17 +20,18 @@ PLUGIN = {
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
     'name': 'BMS service and live data',
-    'version': '1.1',
+    'version': '1.2',
     'lifecycle': 'testing',
     'safety': 'passive',
-    'category': 'BMS',
+    'category': 'bms',
+    'component': ['bms'],
     'requires': [],
     'capabilities': ['bms'],
     'depends_on': ['RP020'],
     'timeout_s': 12,
     'documentation': {
         'title': 'BMS 服务与实时数据',
-        'criterion': '服务正常运行且未重启，本次检测的 5 秒观察期内有新 BMS 数据且无读取失败或断开；历史数据不计入。',
+        'criterion': '服务正常运行且未重启，5 秒观察期内有新数据且无失败；附带 `roboparty-bms` 版本与 `bms_ota.service` 状态。',
     },
 }
 
@@ -75,6 +77,9 @@ def probe(state=service_state, logs=live_logs, clock=time.monotonic_ns):
         fields = state()
         details = {key: fields.get(key, '') for key in
                    ('ActiveState', 'SubState', 'Result', 'ExecMainStatus', 'InvocationID')}
+        details.update(package='roboparty-bms',
+                       package_version=deb_assets.version('roboparty-bms'),
+                       bms_ota=deb_assets.unit_states(['bms_ota.service']).get('bms_ota.service'))
         if not healthy(details):
             return result('fail', 'bms.service is not running cleanly', details=details)
         invocation = details['InvocationID']

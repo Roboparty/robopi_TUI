@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 
+from loader import deb_assets
 from loader.plugin_helpers import plugin_params, result
 
 
@@ -17,11 +18,12 @@ PLUGIN = {
     'clients': ['tui'],
     'author': 'wentywenty',
     'name': 'SSH service control',
-    'version': '1.0',
+    'version': '1.1',
     'lifecycle': 'testing',
     'generic': True,
     'kind': 'action',
-    'category': 'System',
+    'category': 'network',
+    'component': ['rpserver', 'bsp'],
     'batch': False,
     'safety': 'active',
     'confirm': 'Changing SSH may disconnect the current session. Continue?',
@@ -37,7 +39,7 @@ PLUGIN = {
     'timeout_s': 20,
     'documentation': {
         'title': 'SSH 服务',
-        'criterion': '启停服务。',
+        'criterion': '启停 `ssh.service`；附带 `openssh-server` 版本。',
     },
 }
 
@@ -54,7 +56,9 @@ def probe(operation, run=subprocess.run):
         return result('error', str(exc))
     return result('pass' if completed.returncode == 0 else 'fail',
                   f'SSH {operation}: exit {completed.returncode}',
-                  details={'stderr': completed.stderr[-1000:]})
+                  details={'stderr': completed.stderr[-1000:],
+                           'package': 'openssh-server',
+                           'package_version': deb_assets.version('openssh-server')})
 
 
 if __name__ == '__main__':

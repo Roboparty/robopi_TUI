@@ -14,7 +14,7 @@ from loader.plugin_helpers import read_text, result
 
 PLUGIN = {
     'id': 'RP003',
-    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson'],
+    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
     'name': 'Network interface inventory',
@@ -22,7 +22,8 @@ PLUGIN = {
     'lifecycle': 'testing',
     'generic': True,
     'safety': 'passive',
-    'category': 'Network',
+    'category': 'network',
+    'component': ['rpserver'],
     'requires': ['network'],
     'timeout_s': 5,
     'documentation': {

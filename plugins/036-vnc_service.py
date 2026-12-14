@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import subprocess
 
+from loader import deb_assets
 from loader.plugin_helpers import plugin_params, result
 
 
@@ -18,11 +19,12 @@ PLUGIN = {
     'clients': ['tui'],
     'author': 'wentywenty',
     'name': 'VNC service control',
-    'version': '1.0',
+    'version': '1.1',
     'lifecycle': 'testing',
     'generic': True,
     'kind': 'action',
-    'category': 'Interfaces',
+    'category': 'network',
+    'component': ['rpserver', 'bsp'],
     'batch': False,
     'safety': 'active',
     'confirm': 'Changing VNC may disconnect a remote desktop. Continue?',
@@ -45,7 +47,7 @@ PLUGIN = {
     'timeout_s': 20,
     'documentation': {
         'title': 'VNC 服务',
-        'criterion': '在已安装的 VNC 服务中选择并启停。',
+        'criterion': '在已安装的 VNC 服务中选择并启停；附带 wayvnc/x11vnc/tigervnc/realvnc 的安装版本。',
     },
 }
 

@@ -30,11 +30,17 @@ def normalize_board(value):
         'jetsonorinnano': 'jetson',
         'jetsonagxorin': 'jetson',
         'tegra': 'jetson',
+        'robopi5': 'robopi5',
+        'orangepizero3w': 'robopi5',
+        'zero3w': 'robopi5',
+        'orangepi5plus': 'opi5pro',
     }
     if compact in aliases:
         return aliases[compact]
     if 'jetson' in compact or 'tegra' in compact:
         return 'jetson'
+    if 'zero3w' in compact:
+        return 'robopi5'
     return compact
 
 

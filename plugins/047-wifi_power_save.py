@@ -13,7 +13,7 @@ from loader.plugin_helpers import atomic_write, plugin_params, result
 
 PLUGIN = {
     'id': 'RP047',
-    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson'],
+    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui'],
     'author': 'wentywenty',
     'name': 'Wi-Fi power saving',
@@ -21,7 +21,8 @@ PLUGIN = {
     'lifecycle': 'testing',
     'generic': True,
     'kind': 'action',
-    'category': 'Network',
+    'category': 'network',
+    'component': ['rpserver', 'bsp'],
     'batch': False,
     'safety': 'active',
     'confirm': 'Change Wi-Fi power saving? The radio may reconnect.',

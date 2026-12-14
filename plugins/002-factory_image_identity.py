@@ -25,7 +25,8 @@ PLUGIN = {
     'version': '1.2',
     'lifecycle': 'testing',
     'safety': 'passive',
-    'category': 'System',
+    'category': 'system',
+    'component': ['bsp'],
     'requires': [],
     'timeout_s': 5,
     'documentation': {

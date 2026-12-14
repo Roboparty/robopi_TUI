@@ -12,7 +12,7 @@ from loader.plugin_helpers import read_text, result
 
 PLUGIN = {
     'id': 'RP011',
-    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson'],
+    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
     'name': 'USB device inventory',
@@ -20,7 +20,8 @@ PLUGIN = {
     'lifecycle': 'testing',
     'generic': True,
     'safety': 'passive',
-    'category': 'USB',
+    'category': 'usb',
+    'component': ['bsp'],
     'requires': ['usb'],
     'timeout_s': 5,
     'documentation': {

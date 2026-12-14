@@ -134,7 +134,7 @@ def main_menu(ui):
             else:
                 tests = [test for test in tests if test['lifecycle'] == 'testing']
                 testing_fallback = bool(tests)
-        categories = list(dict.fromkeys(test.get('category', '板端测试') for test in tests))
+        categories = list(dict.fromkeys(test.get('category', 'system') for test in tests))
         prompt = ('No official plugins yet — showing testing plugins'
                   if testing_fallback else 'Select a board function')
         choice = ui.menu(APP_TITLE, [('mode', f"Developer mode: {'on' if develop else 'off'}"),
@@ -170,7 +170,7 @@ def main():
         try:
             features = {}
             for test in load_catalog(save=False, develop=True):
-                features.setdefault(test.get('category', '板端测试'), []).append(test['name'])
+                features.setdefault(test.get('category', 'system'), []).append(test['name'])
         except ValueError as exc:
             parser.error(str(exc))
         print(json.dumps(features, ensure_ascii=False, indent=2))

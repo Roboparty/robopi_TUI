@@ -21,7 +21,7 @@ ID_PATTERN = re.compile(r'RP[0-9]{3}\Z')
 PLUGIN_FILENAME = re.compile(r'([0-9]{3})-[a-z][a-z0-9_]*\.py\Z')
 PLUGIN_FIELDS = (
     'id', 'station', 'clients', 'author', 'name', 'documentation', 'version', 'lifecycle', 'kind',
-    'generic', 'category', 'batch', 'confirm', 'inputs', 'safety', 'requires',
+    'generic', 'category', 'component', 'batch', 'confirm', 'inputs', 'safety', 'requires',
     'capabilities', 'depends_on', 'timeout_s',
 )
 
@@ -55,6 +55,30 @@ def has_capability(name):
         return Path('/sys/bus/pci/devices').is_dir()
     if name == 'rtc':
         return any(Path('/sys/class/rtc').glob('rtc*'))
+    if name in ('npu', 'bpu'):
+        if Path('/dev/vipcore').exists():
+            return True
+        if any(Path('/dev').glob('bpu*')) or any(Path('/dev').glob('rknpu*')):
+            return True
+        if any(Path('/usr/lib').glob('aarch64-linux-gnu/libnvinfer.so*')):
+            return True
+        if any(Path('/usr/lib').glob('**/librknnrt.so*')):
+            return True
+        return shutil.which('trtexec') is not None
+    if name == 'bluetooth':
+        return any(Path('/sys/class/bluetooth').glob('hci*')) \
+            or shutil.which('bluetoothctl') is not None
+    if name == 'ethernet':
+        for path in Path('/sys/class/net').glob('*'):
+            if path.name == 'lo' or path.name.startswith(('can', 'wlan')):
+                continue
+            if (path / 'device').exists():
+                return True
+        return False
+    if name == 'gpu':
+        return (any(Path('/dev/dri').glob('card*'))
+                or any(Path('/dev/dri').glob('renderD*'))
+                or any(Path('/dev').glob('nvidia*')))
     if name == 'systemd':
         return shutil.which('systemctl') is not None
     return False
@@ -120,9 +144,17 @@ def load_plugins(directory=PLUGIN_DIR, overrides=None):
         generic = metadata.get('generic', False)
         if type(generic) is not bool:
             raise ValueError(f'Invalid generic flag: {plugin_id}')
-        category = metadata.get('category', '板端测试')
+        category = metadata.get('category', 'system')
         if not isinstance(category, str) or not category.strip():
             raise ValueError(f'Invalid plugin category: {plugin_id}')
+        component = metadata.get('component', ['bsp'])
+        if isinstance(component, str):
+            component = [component]
+        if (not isinstance(component, list) or not component
+                or any(not isinstance(item, str) or not item.strip() for item in component)
+                or len(set(component)) != len(component)):
+            raise ValueError(f'Invalid plugin component: {plugin_id}')
+        component = [item.strip() for item in component]
         batch = metadata.get('batch', kind == 'test')
         if type(batch) is not bool:
             raise ValueError(f'Invalid plugin batch flag: {plugin_id}')
@@ -208,7 +240,8 @@ def load_plugins(directory=PLUGIN_DIR, overrides=None):
         plugins.append({**metadata, 'requires': requires, 'capabilities': capabilities,
                         'depends_on': depends_on,
                         'timeout_s': timeout, 'kind': kind, 'generic': generic,
-                        'category': category, 'batch': batch, 'confirm': confirm,
+                        'category': category, 'component': component,
+                        'batch': batch, 'confirm': confirm,
                         'inputs': inputs, '_script': script.name})
     execution_order(plugins)
     by_id = {plugin['id']: plugin for plugin in plugins}
@@ -272,7 +305,8 @@ def catalog(plugins, checker=has_capability, client=None, include_all=False, boa
                       'lifecycle': plugin['lifecycle'],
                       'kind': plugin.get('kind', 'test'),
                       'generic': plugin.get('generic', False),
-                      'category': plugin.get('category', '板端测试'),
+                      'category': plugin.get('category', 'system'),
+                      'component': plugin.get('component', ['bsp']),
                       'batch': plugin.get('batch', True),
                       'confirm': plugin.get('confirm', ''),
                       'inputs': plugin.get('inputs', []),

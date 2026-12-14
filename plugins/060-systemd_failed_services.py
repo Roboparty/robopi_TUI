@@ -7,6 +7,8 @@
 import json
 import subprocess
 
+from loader import deb_assets
+
 from loader.plugin_helpers import result
 
 
@@ -16,16 +18,17 @@ PLUGIN = {
     'clients': ['tui', 'csharp'],
     'author': 'MsFANRUI',
     'name': 'Systemd failed services',
-    'version': '1.0',
+    'version': '1.1',
     'lifecycle': 'testing',
     'generic': True,
     'safety': 'passive',
-    'category': 'System',
+    'category': 'system',
+    'component': ['bsp'],
     'requires': ['systemd'],
     'timeout_s': 10,
     'documentation': {
         'title': 'Systemd 失败服务检查',
-        'criterion': '执行 `systemctl --failed` 无失败服务则通过，存在失败服务则不通过并列出详情。',
+        'criterion': '执行 `systemctl --failed` 无失败服务则通过；同时记录 deb 安装的 RoboParty 服务（bms/rp-server/rp-btwifi/rp-joy-bridge/robopi-*）Load/Active/Enabled 状态。',
     },
 }
 
@@ -61,13 +64,16 @@ def probe(runner=subprocess.run):
         err = (completed.stderr or completed.stdout or '').strip()[:200]
         return result('error', f'systemctl --failed exited {completed.returncode}: {err}')
     units = parse_failed(completed.stdout)
+    roboparty_units = deb_assets.unit_states()
     if not units:
-        return result('pass', 'No failed systemd units', value=0, unit='units')
+        return result('pass', 'No failed systemd units', value=0, unit='units',
+                      details={'roboparty_units': roboparty_units})
     names = ', '.join(u['unit'] for u in units[:5])
     if len(units) > 5:
         names += f' (+{len(units) - 5} more)'
     return result('fail', f'{len(units)} failed systemd unit(s): {names}',
-                  value=len(units), unit='units', details={'failed_units': units})
+                  value=len(units), unit='units',
+                  details={'failed_units': units, 'roboparty_units': roboparty_units})
 
 
 if __name__ == '__main__':

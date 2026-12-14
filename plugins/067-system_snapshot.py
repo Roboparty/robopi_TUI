@@ -10,6 +10,7 @@ from pathlib import Path
 import platform
 import shutil
 
+from loader import deb_assets
 from loader.board_context import board_id, board_model, image_family
 from loader.plugin_helpers import result
 
@@ -20,16 +21,17 @@ PLUGIN = {
     'clients': ['tui', 'csharp'],
     'author': 'MsFANRUI',
     'name': 'System resource snapshot',
-    'version': '1.0',
+    'version': '1.1',
     'lifecycle': 'testing',
     'generic': True,
     'safety': 'passive',
-    'category': 'System',
+    'category': 'system',
+    'component': ['bsp'],
     'requires': [],
     'timeout_s': 5,
     'documentation': {
         'title': '系统基础资源快照',
-        'criterion': '采集平台类型、设备树型号、内核、OS、CPU 核数、内存与根分区磁盘使用情况。',
+        'criterion': '采集平台、设备树型号、内核、OS、CPU、内存、根分区，以及 deb 安装的 RoboParty 包版本、服务状态和关键文件（setup.bash、start_robot.sh、rp_server 模块等）。',
     },
 }
 
@@ -79,6 +81,9 @@ def probe():
         'memory_available_mb': mem_avail,
         'root_disk_total_gb': disk_total_gb,
         'root_disk_free_gb': disk_free_gb,
+        'roboparty_packages': deb_assets.packages(),
+        'roboparty_units': deb_assets.unit_states(),
+        'roboparty_files': deb_assets.key_paths(),
     }
     summary = (f"{bid or 'unknown'} ({family}) | {platform.release()} | "
                f"{os.cpu_count() or 0} cores | {mem_avail}/{mem_total} MB RAM | "

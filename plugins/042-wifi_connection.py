@@ -15,7 +15,7 @@ from loader.plugin_helpers import plugin_params, result
 
 PLUGIN = {
     'id': 'RP042',
-    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson'],
+    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui'],
     'author': 'wentywenty',
     'name': 'Wi-Fi connection',
@@ -23,7 +23,8 @@ PLUGIN = {
     'lifecycle': 'testing',
     'generic': True,
     'kind': 'action',
-    'category': 'Network',
+    'category': 'network',
+    'component': ['rpserver', 'bsp'],
     'batch': False,
     'safety': 'active',
     'confirm': 'Connect this board to the selected Wi-Fi network? The network may change.',
