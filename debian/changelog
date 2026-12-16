@@ -1,3 +1,11 @@
+robopi-tui (1.1.12) unstable; urgency=medium
+
+  * RP002: accept VENDOR `robo-os` from the build as well as the legacy
+    `roboparty-os` value in consistency mode; the factory image writes
+    robo-os, which previously failed the check.
+
+ -- RoboParty <2321901849@qq.com>  Wed, 16 Dec 2026 18:20:00 +0800
+
 robopi-tui (1.1.11) unstable; urgency=medium
 
   * Add unified `jetson` board/platform recognition and image_family() in

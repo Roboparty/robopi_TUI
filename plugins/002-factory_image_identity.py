@@ -30,7 +30,7 @@ PLUGIN = {
     'timeout_s': 5,
     'documentation': {
         'title': '镜像出厂身份',
-        'criterion': 'Armbian 镜像动态核对 `/etc/armbian-image-release`；Jetson 镜像核对 `/etc/nv_tegra_release`、`/etc/roboos/env` 与设备树型号。',
+        'criterion': 'Armbian 镜像动态核对 `/etc/armbian-image-release`（VENDOR 为 robo-os，兼容旧值 roboparty-os）；Jetson 镜像核对 `/etc/nv_tegra_release`、`/etc/roboos/env` 与设备树型号。',
     },
 }
 
@@ -190,7 +190,7 @@ def probe(release=RELEASE, board_release=BOARD_RELEASE, model=MODEL,
         if not mismatches:
             check('BOARD', board, normalize_board(snapshot['BOARD']),
                   normalize_board(snapshot['BOARD']) == board)
-            expected_vendors = ('roboparty-os', 'robo-os') if board == 'jetson' else ('roboparty-os',)
+            expected_vendors = ('roboparty-os', 'robo-os')
             check('VENDOR', ' or '.join(expected_vendors), snapshot['VENDOR'],
                   snapshot['VENDOR'] in expected_vendors)
             check('REVISION', snapshot['VERSION'], snapshot['REVISION'])
