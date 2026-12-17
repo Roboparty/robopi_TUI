@@ -24,7 +24,7 @@
 
 ### 1. 选号与建文件
 
-- 先查看 [STATUS.md](STATUS.md) 确认空号：`RP057` 保留给模板示例（`loader/examples/057-example.py`），当前 `RP001`–`RP067`（除 `RP057`）均已占用，**新增插件请从 `RP068` 起顺延**。不要复用或重排旧编号。
+- 先查看 [STATUS.md](STATUS.md) 确认空号：`RP057` 保留给模板示例（`loader/examples/057-example.py`），当前 `RP001`–`RP085`（除 `RP057`）均已占用，**新增插件请从 `RP086` 起顺延**。不要复用或重排旧编号。
 - 文件命名固定为 `plugins/NNN-snake_case.py`（全小写字母、数字和下划线），其中 `NNN` 必须与 `PLUGIN['id'] = 'RPNNN'` 完全一致，且不能是符号链接。
 - 新文件会被加载器自动发现，无需修改 TUI 菜单、注册表或 Debian 打包清单。
 
@@ -145,7 +145,8 @@ class MachineIdTests(unittest.TestCase):
 | `lifecycle` | 是 | `'testing'`、`'official'` 或 `'deprecated'`。废弃项可列出但禁止执行。 |
 | `kind` | 否 | `'test'`（默认）或 `'action'`。 |
 | `generic` | 否 | 布尔值，默认 `False`。`True` 表示不依赖 RoboPi 专有硬件/路径，可在非 arm64 通用 Linux（x86/amd64）上运行，且不触发 `station` 限制。注意：`generic=True` 的插件不能依赖 `generic=False` 的前置项。 |
-| `category` | 否 | 非空菜单分类字符串，默认 `'板端测试'`（常见：`System`、`Network`、`Hardware`、`Interfaces`、`CAN`、`USB`、`Serial`、`Display`、`Localisation`、`Addon`、`BMS`、`Motor`）。 |
+| `category` | 否 | 菜单分类，单值字符串，默认 `'system'`。用于 TUI 二级菜单，每个插件只出现一次。取值：`system`、`network`、`interfaces`、`usb`、`serial`、`display`、`motor`、`ai`、`addon`、`bms`。 |
+| `component` | 否 | deb 组件归属，字符串或字符串数组，默认 `['bsp']`。仅用于状态清单/报表，不参与菜单分组。取值：`bsp`、`rpserver`、`motor`、`imu`、`dts`、`inference`、`addon`、`bms`；数组表示跨组件（如 `['motor', 'bsp']`）。 |
 | `batch` | 否 | 布尔值，`test` 默认 `True`、`action` 默认 `False`。`False` 不参与 `--run all`；即使 `batch=True`，`safety='active'` 项在 `--run all` 中也会跳过。 |
 | `safety` | 是 | `'passive'`（只读观察）、`'query'`（定向只读协议请求）或 `'active'`（修改状态，仅允许显式指定编号运行）。 |
 | `confirm` | 否 | 确认提示字符串，默认 `''`。主动项应写明操作影响与恢复条件。 |
@@ -155,7 +156,7 @@ class MachineIdTests(unittest.TestCase):
 | `timeout_s` | 否 | 正整数秒，默认 `10`。`passive`/`query` 上限 `30`，`active` 上限 `3600`。 |
 | `inputs` | 否 | 输入参数定义列表，默认 `[]`。TUI 据此动态生成输入表单，执行器再次校验。 |
 
-### `requires` 支持的能力名（13 项）
+### `requires` 支持的能力名（17 项）
 
 | 能力名 | 检测依据（`loader/plugin_catalog.py:has_capability`） |
 | --- | --- |
@@ -172,6 +173,10 @@ class MachineIdTests(unittest.TestCase):
 | `pcie` | 存在 `/sys/bus/pci/devices` 目录 |
 | `rtc` | 存在 `/sys/class/rtc/rtc*` |
 | `systemd` | 系统存在 `systemctl` |
+| `npu` | `/dev/vipcore`（A733）、`/dev/bpu*`（RDK X5）、`/dev/rknpu*` 或 `librknnrt.so`（RK3588）、`libnvinfer`/`trtexec`（Jetson）；`bpu` 为兼容别名 |
+| `bluetooth` | 存在 `/sys/class/bluetooth/hci*` 或 `bluetoothctl` |
+| `ethernet` | `/sys/class/net/*/device` 且不是 `lo`/`can*`/`wlan*` |
+| `gpu` | 存在 `/dev/dri/card*`、`/dev/dri/renderD*` 或 `/dev/nvidia*` |
 
 ### `inputs` 字段规范
 

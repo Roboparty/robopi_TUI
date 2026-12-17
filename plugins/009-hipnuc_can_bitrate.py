@@ -16,14 +16,15 @@ from loader.plugin_helpers import result
 
 PLUGIN = {
     'id': 'RP009',
-    'station': ['robopi2', 'rdkx5', 'opi5pro'],
+    'station': ['robopi2', 'rdkx5', 'opi5pro', 'robopi5'],
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
     'name': 'HiPNUC CAN bitrate',
     'version': '1.0',
     'lifecycle': 'testing',
     'safety': 'query',
-    'category': 'Interfaces',
+    'category': 'interfaces',
+    'component': ['imu'],
     'requires': [],
     'capabilities': ['hipnuc'],
     'depends_on': ['RP008'],

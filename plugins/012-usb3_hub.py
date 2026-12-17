@@ -12,14 +12,15 @@ from loader.plugin_helpers import read_text, result
 
 PLUGIN = {
     'id': 'RP012',
-    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson'],
+    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
     'name': 'USB 3.0 expansion hub',
     'version': '1.1',
     'lifecycle': 'testing',
     'safety': 'passive',
-    'category': 'USB',
+    'category': 'usb',
+    'component': ['bsp'],
     'requires': ['usb'],
     'timeout_s': 5,
     'documentation': {

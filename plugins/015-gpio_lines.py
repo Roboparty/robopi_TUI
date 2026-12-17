@@ -21,7 +21,8 @@ PLUGIN = {
     'version': '1.0',
     'lifecycle': 'testing',
     'safety': 'passive',
-    'category': 'Interfaces',
+    'category': 'interfaces',
+    'component': ['dts', 'bsp'],
     'requires': ['gpio'],
     'timeout_s': 5,
     'documentation': {

@@ -60,7 +60,7 @@ def plugin_tests_menu(ui, runner=EXECUTOR, selected=None, category=None, develop
             ui.message('Tests', str(exc))
             return
         if category:
-            tests = [test for test in tests if test.get('category', '板端测试') == category]
+            tests = [test for test in tests if test.get('category', 'system') == category]
         if not develop:
             allowed_lifecycles = {'official', 'testing'} if allow_testing else {'official'}
             tests = [test for test in tests if test['lifecycle'] in allowed_lifecycles]

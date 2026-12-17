@@ -23,7 +23,8 @@ PLUGIN = {
     'lifecycle': 'testing',
     'generic': True,
     'safety': 'passive',
-    'category': 'Hardware',
+    'category': 'system',
+    'component': ['bsp'],
     'requires': ['rtc'],
     'timeout_s': 5,
     'documentation': {

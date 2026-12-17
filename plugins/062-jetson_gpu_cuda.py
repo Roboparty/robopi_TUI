@@ -27,7 +27,8 @@ PLUGIN = {
     'version': '1.2',
     'lifecycle': 'testing',
     'safety': 'passive',
-    'category': 'System',
+    'category': 'ai',
+    'component': ['inference'],
     'requires': ['jetson'],
     'timeout_s': 30,
     'documentation': {
