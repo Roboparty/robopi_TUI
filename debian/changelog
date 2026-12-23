@@ -1,3 +1,24 @@
+robopi-tui (1.1.13) unstable; urgency=medium
+
+  * Add RP068-RP085 for component diagnostics, SKU-based provisioning and
+    assembly checks. RP059 now validates the SKU without writing it.
+  * Validate SKU and board compatibility before motion software installation
+    in both RP059 and RP085.
+  * Distinguish GPU identification from CUDA computation, reject software
+    renderer results and report renderer query errors.
+  * Check Ethernet speed and duplex and bind iperf3 to the selected device.
+  * Share RTC and Bluetooth diagnostics and flag empty Bluetooth scans.
+
+ -- MsFANRUI <3157422574@qq.com>  Wed, 23 Dec 2026 16:08:01 +0800
+
+robopi-tui (1.1.12) unstable; urgency=medium
+
+  * RP002: accept VENDOR `robo-os` from the build as well as the legacy
+    `roboparty-os` value in consistency mode; the factory image writes
+    robo-os, which previously failed the check.
+
+ -- RoboParty <2321901849@qq.com>  Wed, 16 Dec 2026 18:20:00 +0800
+
 robopi-tui (1.1.11) unstable; urgency=medium
 
   * Add unified `jetson` board/platform recognition and image_family() in
@@ -21,8 +42,6 @@ robopi-tui (1.1.11) unstable; urgency=medium
     in TUI/executor subprocesses to avoid world-writable __pycache__ under adb shell.
   * Update unit tests for the 66-plugin catalog, RP014 v2.0 API, Jetson filtering,
     RP056 dependency, and RP062 cache security.
-  * RP002: accept VENDOR `robo-os` from the build as well as the legacy
-    `roboparty-os` value in consistency mode.
 
  -- MsFANRUI <3157422574@qq.com>  Fri, 11 Dec 2026 13:37:00 +0800
 

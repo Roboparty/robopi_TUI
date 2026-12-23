@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 
+from loader.bluetooth import probe as show
 from loader.plugin_helpers import plugin_params, result
 
 
@@ -22,8 +23,8 @@ PLUGIN = {
     'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui'],
     'author': 'wentywenty',
-    'name': 'Bluetooth adapter, scan and pair',
-    'version': '1.0',
+    'name': 'Bluetooth scan, pair and connect',
+    'version': '1.1',
     'lifecycle': 'testing',
     'kind': 'test',
     'generic': False,
@@ -33,7 +34,7 @@ PLUGIN = {
     'requires': ['bluetooth'],
     'depends_on': [],
     'timeout_s': 60,
-    'confirm': 'Scan or pair Bluetooth devices? Pairing changes the adapter state.',
+    'confirm': 'Run Bluetooth test? Pair mode pairs and connects to the peer.',
     'inputs': [
         {'name': 'mode', 'label': '操作', 'type': 'choice',
          'choices': ['show', 'scan', 'pair'], 'default': 'show', 'required': True},
@@ -43,9 +44,9 @@ PLUGIN = {
          'default': 5, 'minimum': 1, 'maximum': 20},
     ],
     'documentation': {
-        'title': '蓝牙适配器与扫描/配对',
-        'criterion': 'show 要求控制器存在且 Powered=yes；scan 在指定秒数内列出对端；'
-                     'pair 需要真实对端 MAC 并返回 Pairing successful。',
+        'title': '蓝牙扫描、配对与连接',
+        'criterion': 'show 复用 RP065；scan 成功且发现设备才通过，未发现设备需复核；'
+                     'pair 需要真实对端 MAC，须配对并连接成功。',
     },
 }
 
@@ -63,22 +64,6 @@ def run(command, timeout):
                           check=False)
 
 
-def show():
-    process = run(['bluetoothctl', 'show'], 10)
-    text = process.stdout or ''
-    if process.returncode or 'Controller' not in text:
-        return result('fail', 'no Bluetooth controller (bluetoothctl show)',
-                      details={'stderr': (process.stderr or '').strip()[:300]})
-    powered = re.search(r'Powered:\s*(yes|no)', text)
-    controller = re.search(r'Controller\s+([0-9A-Fa-f:]{17})', text)
-    details = {'controller': controller.group(1) if controller else None,
-               'powered': bool(powered and powered.group(1) == 'yes'),
-               'output': text.strip().splitlines()[:12]}
-    if not (powered and powered.group(1) == 'yes'):
-        return result('fail', 'Bluetooth controller is not powered', details=details)
-    return result('pass', 'Bluetooth controller is powered', details=details)
-
-
 def scan(seconds):
     process = run(['bluetoothctl', '--timeout', str(seconds), 'scan', 'on'], seconds + 15)
     text = (process.stdout or '') + (process.stderr or '')
@@ -86,8 +71,11 @@ def scan(seconds):
     for address, name in re.findall(r'Device\s+([0-9A-Fa-f:]{17})\s+(.*)', text):
         devices.setdefault(address.upper(), name.strip())
     details = {'seconds': seconds, 'devices': devices, 'count': len(devices)}
-    if process.returncode and not devices:
+    if process.returncode:
         return result('fail', f'Bluetooth scan failed: {text.strip()[:200]}', details=details)
+    if not devices:
+        return result('needs_review', 'No devices found; make a nearby peer discoverable and retry',
+                      value=0, unit='devices', details=details)
     return result('pass', f'scanned {seconds}s, {len(devices)} device(s)', value=len(devices),
                   unit='devices', details=details)
 
@@ -111,10 +99,10 @@ def pair(address):
 
 
 def probe(mode='show', address='', seconds=5):
-    if shutil.which('bluetoothctl') is None:
-        return result('skip', 'bluetoothctl is not installed')
     if mode == 'show':
         return show()
+    if shutil.which('bluetoothctl') is None:
+        return result('skip', 'bluetoothctl is not installed')
     if mode == 'scan':
         return scan(seconds)
     if mode == 'pair':

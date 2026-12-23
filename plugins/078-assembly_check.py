@@ -15,7 +15,7 @@ PLUGIN = {
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
     'name': 'Assembly consistency',
-    'version': '1.8',
+    'version': '2.0',
     'lifecycle': 'testing',
     'kind': 'test',
     'generic': False,
@@ -26,11 +26,9 @@ PLUGIN = {
     'timeout_s': 10,
     'documentation': {
         'title': '组装配置一致性',
-        'criterion': '校验 product.json 的 components：IMU/BMS/末端执行器/相机/雷达/通信板/头部型号非空（NONE 表示未安装），'
-                     '电机型号与总线数一致，自由度总和与总 dof、电机数一致，麦克风与其它传感器字段有效，SKU 非空；'
-                     'IMU/电机/BMS/自由度/末端/相机/雷达/通信板/麦克风/其它传感器均可为 null（Orin NX 算力/交互形态）；'
-                     '同时存在时才校验数量一致性；若 SKU 命中私有目录，components 必须与目录一致；不读取 /opt 的 robot.yaml；'
-                     '结果只给组件名，不输出型号。',
+        'criterion': '只读校验运行配置。组件格式或数量错误为 FAIL；与 SKU 目录一致为 PASS；'
+                     '合法增删或换型、未初始化及无法核对 SKU 时需复核。未安装可用 NONE、null 或省略表示。'
+                     '只报告变化的组件名，不输出型号，不检测实物。',
     },
 }
 
@@ -38,12 +36,24 @@ PLUGIN = {
 def probe():
     try:
         data = assembly.load()
+    except assembly.InvalidIdentity as exc:
+        return result('fail', str(exc))
     except ValueError as exc:
         return result('needs_review', str(exc))
-    problems = assembly.validate(data) + skus.mismatch(data)
-    details = assembly.summary(data)
+    problems = assembly.validate(data)
     if problems:
-        return result('fail', '; '.join(problems), details=details)
+        return result('fail', '; '.join(problems))
+    if not (data.get('sku') or '').strip():
+        return result('needs_review', 'SKU missing; validate with RP059, then apply with RP085')
+    details = assembly.summary(data)
+    try:
+        changed = skus.mismatch(data)
+    except ValueError as exc:
+        return result('needs_review', f'Cannot compare assembly with SKU: {exc}', details=details)
+    details['changed_components'] = changed
+    if changed:
+        return result('needs_review', 'Components differ from SKU: ' + ', '.join(changed),
+                      details=details)
     return result('pass', 'assembly record is consistent', details=details)
 
 

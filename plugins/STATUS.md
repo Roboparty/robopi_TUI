@@ -66,32 +66,32 @@
 | RP055 | 1.0 | system | bsp | 启动分区写保护 | testing | action / active | TUI | 否 | 否 | 无 | 修改现有 fstab 挂载选项，重启后生效。 |
 | RP056 | 1.2 | motor | motor | 电机错误快照 | testing | test / query | TUI+C# | 否 | 否 | 无 | 逐台读取反馈错误码与状态；无反馈标记 needs_review；附带 `roboparty-motors` 版本与 `motors_py` 路径。不使能、不发送 CAN 帧。 |
 | RP058 | 1.0 | system | bsp | 整机软件 SN | testing | test / passive | TUI+C# | 是 | 否 | 无 | 读取二维码/标签写入的 /etc/roboparty/robot-sn（至少 16 字符），派生 key_id 但不输出密钥；SN 缺失或过短时 needs_review。 |
-| RP059 | 2.3 | system | bsp | SKU JSON 校验 | testing | test / query | TUI+C# | 否 | 否 | 无 | 读取私有 skus.json，校验所选 SKU 的结构、字段完整性、产品合法性和声明的板卡；只读，不写 /etc 或 /boot，结果不输出任何型号。目录未安装为 needs_review。 |
+| RP059 | 2.4 | system | bsp | SKU JSON 校验 | testing | test / query | TUI+C# | 否 | 否 | 无 | 与 RP085 共用 SKU 校验，检查结构及板卡与产品的兼容性，无需安装运控软件；只读，不写 /etc 或 /boot，结果不输出任何型号。目录未安装为 needs_review。 |
 | RP060 | 1.1 | system | bsp | Systemd 失败服务检查 | testing | test / passive | TUI+C# | 是 | 是 | 无 | 执行 `systemctl --failed` 无失败服务则通过；同时记录 deb 安装的 RoboParty 服务（bms/rp-server/rp-btwifi/rp-joy-bridge/robopi-*）Load/Active/Enabled 状态。 |
 | RP061 | 1.0 | system | bsp | PCIe 设备与驱动绑定 | testing | test / passive | TUI+C# | 是 | 是 | 无 | 扫描 `/sys/bus/pci/devices`，所有非桥接 PCIe 终端设备均应成功绑定内核驱动。 |
-| RP062 | 1.2 | ai | inference | Jetson GPU / CUDA / TensorRT 检测 | testing | test / passive | TUI+C# | 否 | 是 | 无 | 确认 `/dev/nvhost-gpu` 存在、CUDA 可枚举设备并完成 16M float 向量加法的真实 GPU Kernel 计算校验（H2D -> vec_add -> D2H），同时记录 nvcc、trtexec 与 nvidia_drm 状态。 |
-| RP063 | 1.1 | system | bsp | RTC 实时时钟与掉电保持 | testing | test / passive | TUI+C# | 是 | 是 | 无 | 读取 `/sys/class/rtc/rtc0` 与开机 `dmesg` 的 `hctosys` 记录，确认当前及开机时的 RTC 年份均 >= 2024（未回退到 1970，防止被联网 NTP 回写掩盖）且与系统时间偏差在 300 秒以内。 |
+| RP062 | 1.3 | ai | inference | Jetson GPU 计算校验（CUDA 向量加法） | testing | test / passive | TUI+C# | 否 | 是 | 无 | 确认 `/dev/nvhost-gpu` 存在、CUDA 可枚举设备并完成 16M float 向量加法的真实 GPU Kernel 计算校验（H2D -> vec_add -> D2H），同时记录 nvcc、trtexec 与 nvidia_drm 状态。 |
+| RP063 | 1.2 | system | bsp | RTC 实时时钟与掉电保持 | testing | test / passive | TUI+C# | 是 | 是 | 无 | 当前 RTC 年份须 >= 2024，开机记录可用时也检查年份，防止联网校时掩盖回退。与系统时间偏差须在 300 秒内；无开机记录不能证明掉电保持。 |
 | RP064 | 1.0 | network | rpserver/bsp | Wi-Fi 只读诊断 | testing | test / passive | TUI+C# | 是 | 是 | 无 | 检查无线网卡接口、驱动加载、rfkill 软硬开关状态及周边可见 AP 列表。 |
-| RP065 | 1.0 | network | rpserver/bsp | 蓝牙控制器只读诊断 | testing | test / passive | TUI+C# | 是 | 是 | 无 | 检查 `/sys/class/bluetooth/hci*`、rfkill 开关与控制器上电状态。 |
+| RP065 | 1.1 | network | rpserver/bsp | 蓝牙控制器只读诊断 | testing | test / query | TUI+C# | 是 | 是 | 无 | 检查 HCI、rfkill 和 bluetoothctl 上电状态，无法查询时参考 hciconfig。只读，不扫描或配对。 |
 | RP066 | 1.0 | interfaces | dts/motor | Jetson CAN 引脚复用只读核查 | testing | test / passive | TUI+C# | 否 | 是 | 无 | 只读检查 `/sys/kernel/debug/pinctrl/*/pinmux-pins` 中 can0/can1 引脚复用功能，不发送任何 CAN 帧、不修改波特率。 |
 | RP067 | 1.1 | system | bsp | 系统基础资源快照 | testing | test / passive | TUI+C# | 是 | 是 | 无 | 采集平台、设备树型号、内核、OS、CPU、内存、根分区，以及 deb 安装的 RoboParty 包版本、服务状态和关键文件（setup.bash、start_robot.sh、rp_server 模块等）。 |
 | RP068 | 1.2 | ai | inference | NPU 模型加载与单帧推理 | testing | test / query | TUI+C# | 否 | 是 | 无 | RDK X5 用 hobot_dnn/hbm_runtime 加载 .bin 并推理；RK3588 用 rknnlite 加载 .rknn 并推理；A733 用 VIPLite vpm_run 跑 .nb；Orin NX 用 trtexec 加载 .engine。加载或推理失败为 fail，找不到模型为 skip，运行时缺少推理 API 为 needs_review。 |
-| RP069 | 1.0 | network | rpserver/bsp | 蓝牙适配器与扫描/配对 | testing | test / active | TUI | 否 | 是 | 无 | show 要求控制器存在且 Powered=yes；scan 在指定秒数内列出对端；pair 需要真实对端 MAC 并返回 Pairing successful。 |
-| RP070 | 1.0 | system | bsp | RTC 时间与偏差 | testing | test / query | TUI+C# | 否 | 是 | 无 | rtc0 存在且可读；RTC 与系统时间偏差在允许值内为 pass。断电走时校验：记录本次时间，断电数分钟后复测，偏差应保持在同一量级。 |
-| RP071 | 1.0 | network | rpserver/bsp | 有线网卡链路与吞吐 | testing | test / query | TUI+C# | 否 | 是 | 无 | ethtool 报 Link detected: yes 且能读到 Speed/Duplex；提供 peer 时 iperf3 客户端须成功完成并给出吞吐。 |
-| RP072 | 1.0 | ai | inference | GPU 设备与渲染器 | testing | test / query | TUI+C# | 否 | 是 | 无 | 列出 DRM 节点并读到驱动/渲染器；NVIDIA 用 nvidia-smi，其它 SoC 用 es2_info 或 glxinfo。设备存在但读不到渲染器为 needs_review。 |
+| RP069 | 1.1 | network | rpserver/bsp | 蓝牙扫描、配对与连接 | testing | test / active | TUI | 否 | 是 | 无 | show 复用 RP065；scan 成功且发现设备才通过，未发现设备需复核；pair 需要真实对端 MAC，须配对并连接成功。 |
+| RP070 | 1.1 | system | bsp | RTC 自定义偏差与 hwclock（单项复测） | testing | test / query | TUI+C# | 否 | 否 | 无 | 复用 RP063 的当前与开机年份检查，允许自定义偏差（默认 300 秒），附 hwclock 读数。断电走时校验：记录本次时间，断电数分钟后复测，偏差应保持在同一量级。 |
+| RP071 | 1.1 | network | rpserver/bsp | 有线网卡链路与吞吐 | testing | test / query | TUI+C# | 否 | 是 | 无 | ethtool 须报告链路已连接、有效速率和双工模式，信息不全时需复核；提供 peer 时 iperf3 必须绑定所选网卡并返回正吞吐量。 |
+| RP072 | 1.1 | ai | inference | GPU 设备与渲染器识别（不测算力） | testing | test / query | TUI+C# | 否 | 是 | 无 | 识别设备并通过 nvidia-smi 读取 GPU 名称，或由 es2_info/glxinfo 读取渲染器名称。仅有版本号、已知软件渲染、工具缺失或查询失败均需复核。 |
 | RP073 | 1.2 | imu | imu | 组装配置：IMU 型号 | testing | action / active | TUI | 否 | 否 | 无 | 把输入的 IMU 型号写入 components.imu；留空或 NONE 写入 null（未装 IMU）。不依赖 /opt 下的 robot.yaml。 |
 | RP074 | 1.2 | bms | bms | 组装配置：BMS 型号 | testing | action / active | TUI | 否 | 否 | 无 | 把输入的 BMS 型号写入 components.bms；留空或 NONE 写入 null（未装 BMS）。 |
 | RP075 | 1.1 | motor | motor | 组装配置：电机型号 | testing | action / active | TUI | 否 | 否 | 无 | 按总线写入 components.motor.buses/models；两组都留空写入 null（无电机）。型号为自由文本，数量与总线数一致。 |
 | RP076 | 1.0 | motor | motor/bsp | 组装配置：自由度 | testing | action / active | TUI | 否 | 否 | 无 | 把每臂自由度写入 components.dof.arms 并更新总 dof；留空写入 null（无机械臂）。每个值 1–12。 |
 | RP077 | 1.2 | motor | motor | 组装配置：末端执行器 | testing | action / active | TUI | 否 | 否 | 无 | 把末端执行器型号与数量（自由文本）写入 components.end_effector；留空写入 null（无末端），NONE 时数量写 0，其余型号数量 1–4。 |
-| RP078 | 1.8 | motor | motor/bsp | 组装配置一致性 | testing | test / query | TUI+C# | 否 | 否 | 无 | 校验 product.json 的 components：IMU/BMS/末端执行器/相机/雷达/通信板/头部型号非空（NONE 表示未安装），电机型号与总线数一致，自由度总和与总 dof、电机数一致，麦克风与其它传感器字段有效，SKU 非空；IMU/电机/BMS/自由度/末端/相机/雷达/通信板/麦克风/其它传感器均可为 null（Orin NX 算力/交互形态）；同时存在时才校验数量一致性；若 SKU 命中私有目录，components 必须与目录一致；不读取 /opt 的 robot.yaml；结果只给组件名，不输出型号。 |
+| RP078 | 2.0 | motor | motor/bsp | 组装配置一致性 | testing | test / query | TUI+C# | 否 | 否 | 无 | 只读校验运行配置。组件格式或数量错误为 FAIL；与 SKU 目录一致为 PASS；合法增删或换型、未初始化及无法核对 SKU 时需复核。未安装可用 NONE、null 或省略表示。只报告变化的组件名，不输出型号，不检测实物。 |
 | RP079 | 1.2 | interfaces | bsp | 组装配置：相机型号 | testing | action / active | TUI | 否 | 否 | 无 | 把输入的相机型号写入 components.camera；留空或 NONE 写入 null。 |
 | RP080 | 1.2 | interfaces | bsp | 组装配置：雷达型号 | testing | action / active | TUI | 否 | 否 | 无 | 把输入的雷达型号写入 components.lidar；留空或 NONE 写入 null。 |
 | RP081 | 1.2 | interfaces | bsp | 组装配置：麦克风 | testing | action / active | TUI | 否 | 否 | 无 | 把麦克风型号或接口（自由文本）写入 components.microphone；留空写入 null（未安装）。 |
 | RP082 | 1.0 | interfaces | bsp | 组装配置：其它传感器 | testing | action / active | TUI | 否 | 否 | 无 | 把 type:model 列表写入 components.sensors；留空写入 null（未安装）。每项 type/model 非空。 |
 | RP083 | 1.2 | system | bsp | SKU 目录校验 | testing | test / query | TUI+C# | 否 | 否 | 无 | 读取私有 skus.json，校验 schema、SKU 唯一性、板卡/产品、DOF/电机/组件字段；只报告问题数量，不输出 SKU 编码或任何型号。目录未安装为 needs_review。 |
 | RP084 | 1.2 | interfaces | bsp | 组装配置：通信板 | testing | action / active | TUI | 否 | 否 | 无 | 把输入的 EtherCAT-to-CANFD 通信板型号写入 components.comm_board；留空或 NONE 写入 null。 |
-| RP085 | 1.3 | system | bsp | 应用 SKU（写产品身份） | testing | action / active | TUI | 否 | 否 | 无 | 校验所选 SKU 后写 /etc/roboparty/product.json 和 /boot/config/product.json，包含 product/profile/dof/capabilities/components/factory_id；已有出厂身份默认拒绝覆盖；结果不输出型号。 |
+| RP085 | 1.4 | system | bsp | 应用 SKU（写产品身份） | testing | action / active | TUI | 否 | 否 | 无 | 执行与 RP059 相同的 SKU 和板卡兼容性校验，无需安装运控软件，force 不可跳过；写 /etc/roboparty/product.json，出厂目录可用时另写 /boot/config/product.json，包含 product/profile/dof/capabilities/components/factory_id；已有出厂身份默认拒绝覆盖；结果不输出型号。 |
 
 生命周期描述的是插件验收状态，不是单次运行结果。`testing` 不会因一次 `pass` 自动变成 `official`；`deprecated` 可列出但不能执行。需要人工判断的项目返回 `needs_review`，不等于通过。现有项目尚未完成所有声明板卡的实机验收。

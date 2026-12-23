@@ -207,6 +207,9 @@ python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py act
 - **RP025（LRO 电机参数批量写入，仅 RoboPi2）**：调用 `scripts/deploy_motorlro_params.py --mode write --config <快照> --parallel`，限定配置中出现的 `can0`–`can3`。TUI 内支持自动查找 `rp1_24dof`、`rp1` 或手填自定义绝对路径（查找范围涵盖 `${ROBOOS_PREFIX:-/opt/roboparty}/share/roboparty_inference/robots` 及常见 `roboparty_deploy` 目录，存在多份不同文件时中止并提示手动指定）。CLI 可使用 `--run RP025 --motor-config /绝对路径/robot.yaml`。需安装 `can-utils`；写入含 `CAN_TIMEOUT=0` 及 Pn 参数，**成功后必须重新给电机上下电**。详见 [scripts/README.md](scripts/README.md)。
 - **RP046（X11/Labwc 熄屏）**：X11 模式原子写入/删除 `/etc/X11/xorg.conf.d/10-blanking.conf`；Labwc 模式管理用户与 greeter 的 autostart。
 - **安全红线（2026-10-22 can0 事故）**：CAN 波特率/重启修改、电机使能与运动、头部电机查询、CAN/电机发帧压测均保持锁定，**严禁通过插件绕开安全限制**。
+- **SKU 出厂流程**：可以先登记 SKU，再安装运控软件。RP059 只读校验，RP085 确认后写入产品身份，两者均不依赖 `robot.yaml`。RP078 只读比对当前组件与 SKU 目录。结构或数量错误返回 FAIL，合法改装或无法核对返回 REVIEW，一致返回 PASS。`force=yes` 只允许覆盖，不绕过校验。
+- **板卡限制**：TUI 自动识别板卡，操作员输入 SKU 编码即可。RoboPi2 仅允许 `rp1`、`rp1_24dof`，RDK X5 仅允许 `rpo`。这两类板卡可省略 `skus.json` 中的 `boards`，填写时只能进一步缩小范围。其他受支持的实机板卡如有电机、自由度或活动头部，须由目录维护者预先在 `boards` 中列出。Jetson、OPi5Pro、RoboPi5 的纯算力配置可省略该字段。
+- **复测**：批量 RTC 使用 RP063，RP070 单项可调偏差并查看 `hwclock`。RP065 与 RP069 的 `show` 共用只读诊断。RP071 提供对端时需支持 `--bind-dev` 的 iperf3 及相应权限，绑定失败不会改用默认路由重试。RP072 仅识别 GPU，不执行 RP062 的 Jetson CUDA 运算。
 - **验收声明**：主机侧单元测试、静态格式校验与 CI 打包成功均不能替代实机与工装验收。
 
 ---

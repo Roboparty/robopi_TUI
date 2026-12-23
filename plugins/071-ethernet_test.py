@@ -10,6 +10,7 @@ running ``iperf3 -s``.
 """
 
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -25,7 +26,7 @@ PLUGIN = {
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
     'name': 'Wired Ethernet link and throughput',
-    'version': '1.0',
+    'version': '1.1',
     'lifecycle': 'testing',
     'kind': 'test',
     'generic': False,
@@ -45,8 +46,8 @@ PLUGIN = {
     ],
     'documentation': {
         'title': '有线网卡链路与吞吐',
-        'criterion': 'ethtool 报 Link detected: yes 且能读到 Speed/Duplex；'
-                     '提供 peer 时 iperf3 客户端须成功完成并给出吞吐。',
+        'criterion': 'ethtool 须报告链路已连接、有效速率和双工模式，信息不全时需复核；'
+                     '提供 peer 时 iperf3 必须绑定所选网卡并返回正吞吐量。',
     },
 }
 
@@ -82,30 +83,39 @@ def link_info(interface):
         return None
     info = {}
     for key in ('Speed', 'Duplex', 'Link detected'):
-        match = re.search(rf'{key}:\s*(\S+)', text)
+        match = re.search(rf'^[ \t]*{key}:[ \t]*(\S+)', text, re.M)
         if match:
             info[key.lower().replace(' ', '_')] = match.group(1)
     return info
 
 
-def iperf(peer, seconds):
+def iperf(interface, peer, seconds):
     if shutil.which('iperf3') is None:
         return None, 'iperf3 is not installed'
     try:
-        process = subprocess.run(['iperf3', '-c', peer, '-t', str(seconds), '-J'],
-                                 capture_output=True, text=True, timeout=seconds + 15,
+        # Leave time for ethtool (5s) and the executor within the 30s query budget.
+        process = subprocess.run(['iperf3', '--bind-dev', interface, '-c', peer, '-t', str(seconds), '-J'],
+                                 capture_output=True, text=True, timeout=min(seconds + 15, 23),
                                  check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return None, str(exc)
     if process.returncode:
-        return None, f'iperf3 exited {process.returncode}'
+        reason = (process.stderr or process.stdout or '').strip()[:200]
+        return None, f'iperf3 exited {process.returncode}: {reason}'
     try:
         data = json.loads(process.stdout or '{}')
     except ValueError:
         return None, 'iperf3 output is not JSON'
-    end = data.get('end', {})
-    bps = (end.get('sum_received') or end.get('sum') or {}).get('bits_per_second')
-    if not bps:
+    if not isinstance(data, dict):
+        return None, 'unexpected iperf3 report'
+    if data.get('error'):
+        return None, str(data['error'])[:200]
+    end = data.get('end')
+    if not isinstance(end, dict):
+        return None, 'iperf3 reported no summary'
+    summary = end.get('sum_received') or end.get('sum')
+    bps = summary.get('bits_per_second') if isinstance(summary, dict) else None
+    if type(bps) not in (int, float) or not math.isfinite(bps) or bps <= 0:
         return None, 'iperf3 reported no throughput'
     return float(bps) / 1e6, ''
 
@@ -114,32 +124,34 @@ def measure(interface='', peer='', seconds=5, root=NET):
     name = interface or pick_interface(root)
     if not name:
         return result('fail', 'no wired Ethernet interface found')
-    if not (root / name).is_dir():
+    if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.:-]*', name) or not (root / name).is_dir():
         return result('fail', f'interface {name} does not exist')
     details = {'interface': name}
     info = link_info(name)
     if info is None:
-        details['ethtool'] = 'unavailable or failed'
-        status = 'needs_review'
-    else:
-        details.update(info)
-        status = 'pass' if info.get('link_detected', '').lower() == 'yes' else 'fail'
-        if status == 'fail':
-            return result('fail', f'{name}: link down', details=details)
+        return result('needs_review', f'{name}: ethtool unavailable or failed', details=details)
+    details.update(info)
+    link = info.get('link_detected', '').lower()
+    if link == 'no':
+        return result('fail', f'{name}: link down', details=details)
+    if link != 'yes':
+        return result('needs_review', f'{name}: link status unknown', details=details)
+    if (not re.fullmatch(r'[1-9]\d*(?:\.\d+)?[KMGT]?b/s', info.get('speed', ''), re.I)
+            or info.get('duplex', '').lower() not in ('full', 'half')):
+        return result('needs_review', f'{name}: missing or invalid Speed/Duplex', details=details)
+    message = f'{name}: link {info["speed"]} {info["duplex"]} duplex'
     if peer:
-        mbps, error = iperf(peer, seconds)
+        mbps, error = iperf(name, peer, seconds)
         details['iperf3'] = {'peer': peer, 'seconds': seconds}
         if error:
             details['iperf3']['error'] = error
             return result('needs_review' if 'not installed' in error else 'fail',
                           f'{name}: link ok, iperf3 failed: {error}', details=details)
         details['iperf3']['mbps'] = round(mbps, 1)
-        return result('pass', f'{name}: link {details.get("speed", "?")}, '
-                              f'iperf3 {mbps:.1f} Mb/s', value=round(mbps, 1), unit='Mbit/s',
+        return result('pass', f'{message}, iperf3 {mbps:.1f} Mb/s',
+                      value=round(mbps, 1), unit='Mbit/s',
                       details=details)
-    message = (f'{name}: link {details.get("speed", "?")}'
-               if info else f'{name}: ethtool unavailable')
-    return result(status, message, details=details)
+    return result('pass', message, details=details)
 
 
 if __name__ == '__main__':

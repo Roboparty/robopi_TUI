@@ -11,10 +11,10 @@ remove power for a few minutes, then run this test again.
 import json
 import subprocess
 import sys
-import time
 from pathlib import Path
 
-from loader.plugin_helpers import plugin_params, result
+from loader.plugin_helpers import plugin_params, read_text
+from loader.rtc_clock import MAX_DRIFT_S, probe
 
 
 PLUGIN = {
@@ -22,8 +22,9 @@ PLUGIN = {
     'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
-    'name': 'RTC time and drift',
-    'version': '1.0',
+    'name': 'RTC adjustable drift and hwclock (manual)',
+    'version': '1.1',
+    'batch': False,
     'lifecycle': 'testing',
     'kind': 'test',
     'generic': False,
@@ -35,11 +36,11 @@ PLUGIN = {
     'timeout_s': 10,
     'inputs': [
         {'name': 'max_drift', 'label': '允许偏差（秒）', 'type': 'integer',
-         'default': 5, 'minimum': 0, 'maximum': 3600},
+         'default': 300, 'minimum': 0, 'maximum': 3600},
     ],
     'documentation': {
-        'title': 'RTC 时间与偏差',
-        'criterion': 'rtc0 存在且可读；RTC 与系统时间偏差在允许值内为 pass。'
+        'title': 'RTC 自定义偏差与 hwclock（单项复测）',
+        'criterion': '复用 RP063 的当前与开机年份检查，允许自定义偏差（默认 300 秒），附 hwclock 读数。'
                      '断电走时校验：记录本次时间，断电数分钟后复测，偏差应保持在同一量级。',
     },
 }
@@ -53,13 +54,6 @@ def params():
     return {}
 
 
-def read(root, name):
-    try:
-        return (root / name).read_text(errors='replace').strip()
-    except OSError:
-        return ''
-
-
 def hwclock():
     try:
         process = subprocess.run(['hwclock', '-r'], capture_output=True, text=True,
@@ -71,28 +65,11 @@ def hwclock():
     return (process.stdout or '').strip()
 
 
-def measure(max_drift=5, root=RTC):
-    if not root.is_dir():
-        return result('fail', 'no RTC device at /sys/class/rtc/rtc0')
-    details = {
-        'name': read(root, 'name'),
-        'date': read(root, 'date'),
-        'time': read(root, 'time'),
-        'since_epoch': read(root, 'since_epoch'),
-        'hctosys': read(root, 'hctosys'),
-        'hwclock': hwclock(),
-    }
-    epoch = details['since_epoch']
-    if not epoch.isdigit():
-        return result('fail', 'RTC epoch is not readable', details=details)
-    drift = int(epoch) - int(time.time())
-    details.update({'drift_s': drift, 'max_drift_s': max_drift})
-    if abs(drift) > max_drift:
-        return result('needs_review',
-                      f'RTC differs from system time by {drift}s (limit {max_drift}s)',
-                      value=drift, unit='s', details=details)
-    return result('pass', f'RTC readable, drift {drift}s', value=drift, unit='s',
-                  details=details)
+def measure(max_drift=MAX_DRIFT_S, root=RTC):
+    report = probe(root=root.parent, max_drift=max_drift)
+    if report['status'] != 'skip':
+        report['details'].update(hctosys=read_text(root / 'hctosys'), hwclock=hwclock())
+    return report
 
 
 if __name__ == '__main__':

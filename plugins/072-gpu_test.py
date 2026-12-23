@@ -23,8 +23,8 @@ PLUGIN = {
     'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
-    'name': 'GPU device and renderer',
-    'version': '1.0',
+    'name': 'GPU device and renderer identification (no compute test)',
+    'version': '1.1',
     'lifecycle': 'testing',
     'kind': 'test',
     'generic': False,
@@ -35,9 +35,9 @@ PLUGIN = {
     'depends_on': [],
     'timeout_s': 30,
     'documentation': {
-        'title': 'GPU 设备与渲染器',
-        'criterion': '列出 DRM 节点并读到驱动/渲染器；NVIDIA 用 nvidia-smi，'
-                     '其它 SoC 用 es2_info 或 glxinfo。设备存在但读不到渲染器为 needs_review。',
+        'title': 'GPU 设备与渲染器识别（不测算力）',
+        'criterion': '识别设备并通过 nvidia-smi 读取 GPU 名称，或由 es2_info/glxinfo 读取渲染器名称。'
+                     '仅有版本号、已知软件渲染、工具缺失或查询失败均需复核。',
     },
 }
 
@@ -45,12 +45,25 @@ DRM = Path('/sys/class/drm')
 DEV_DRM = Path('/dev/dri')
 
 
-def run(command, timeout=8):
-    try:
-        return subprocess.run(command, capture_output=True, text=True, timeout=timeout,
-                              check=False)
-    except (OSError, subprocess.TimeoutExpired):
+def query(command, issues, timeout=8):
+    tool = command[0]
+    if not shutil.which(tool):
+        issues[tool] = 'not installed'
         return None
+    try:
+        process = subprocess.run(command, capture_output=True, text=True, timeout=timeout,
+                                 errors='replace', check=False)
+    except subprocess.TimeoutExpired:
+        issues[tool] = f'timed out after {timeout}s'
+        return None
+    except OSError as exc:
+        issues[tool] = str(exc)
+        return None
+    if process.returncode:
+        reason = (process.stderr or process.stdout or '').strip()[:160]
+        issues[tool] = f'exit {process.returncode}: {reason}'
+        return None
+    return process.stdout or ''
 
 
 def text_file(path):
@@ -77,55 +90,64 @@ def drm_devices(root=DRM, dev=DEV_DRM):
             'nodes': sorted(path.name for path in dev.glob('*')) if dev.is_dir() else []}
 
 
-def nvidia():
-    if shutil.which('nvidia-smi') is None:
-        return None
-    process = run(['nvidia-smi', '--query-gpu=name,driver_version,memory.total',
-                   '--format=csv,noheader'], 10)
-    if process is None or process.returncode:
-        return None
-    lines = [line for line in (process.stdout or '').splitlines() if line.strip()]
-    if not lines:
-        return None
-    return {'renderer': lines[0].split(',')[0].strip(), 'smi': lines}
+def valid_name(name):
+    return name.lower() not in ('', 'none', '(null)', 'unknown', 'n/a', '[n/a]', '[not supported]')
 
 
-def renderer():
+def renderer(issues):
     for command, keys in ((['es2_info'], ('GL_RENDERER', 'GL_VERSION')),
                           (['glxinfo', '-B'], ('OpenGL renderer string', 'OpenGL version string'))):
-        if shutil.which(command[0]) is None:
+        tool = command[0]
+        text = query(command, issues)
+        if text is None:
             continue
-        process = run(command, 8)
-        if process is None or process.returncode:
-            continue
-        text = process.stdout or ''
         found = {}
         for line in text.splitlines():
-            for key in keys:
-                if line.strip().startswith(key):
-                    found[key] = line.split(':', 1)[-1].strip()
-        if found:
-            return {'tool': command[0], **found}
+            key, sep, value = line.partition(':')
+            if sep and key.strip() in keys:
+                found[key.strip()] = value.strip()
+        name = found.get(keys[0], '')
+        if not valid_name(name):
+            issues[tool] = 'renderer name missing'
+            continue
+        if re.search(r'llvmpipe|softpipe|swrast|swiftshader|software rasterizer|lavapipe', name, re.I):
+            issues[tool] = f'software renderer: {name}'
+            return None
+        return {'tool': tool, **found}
     return None
 
 
 def probe(drm_root=DRM, dev_root=DEV_DRM):
     info = drm_devices(drm_root, dev_root)
-    has_device = bool(info['cards'] or info['nodes'] or any(Path('/dev').glob('nvidia*')))
+    has_device = (info['cards'] or any(re.fullmatch(r'(card|renderD)\d+', n) for n in info['nodes'])
+                  or any(Path('/dev').glob('nvidia*')))
     details = {'drm': info}
     if not has_device:
         return result('fail', 'no GPU/DRM device found', details=details)
-    smi = nvidia()
-    if smi:
-        details['nvidia_smi'] = smi['smi']
-        return result('pass', f"GPU {smi['renderer']}", details=details)
-    gl = renderer()
+    issues = {}
+    if shutil.which('nvidia-smi'):
+        text = query(['nvidia-smi', '--query-gpu=name,driver_version,memory.total',
+                      '--format=csv,noheader'], issues, 10)
+        if text is not None:
+            lines = [line for line in text.splitlines() if line.strip()]
+            for line in lines:
+                name, sep, _ = line.partition(',')
+                if sep and valid_name(name.strip()):
+                    details['nvidia_smi'] = lines
+                    return result('pass', f'GPU {name.strip()}', details=details)
+            issues['nvidia-smi'] = 'GPU name missing'
+    gl = renderer(issues)
     if gl:
         details['renderer'] = gl
         return result('pass', f"GPU renderer {gl.get('GL_RENDERER') or gl.get('OpenGL renderer string')}",
                       details=details)
-    return result('needs_review', 'GPU device present but no renderer query tool',
-                  details=details)
+    details['queries'] = issues
+    if all(reason == 'not installed' for reason in issues.values()):
+        message = 'GPU present; es2_info and glxinfo not installed'
+    else:
+        message = 'GPU present; ' + '; '.join(f'{tool}: {reason}' for tool, reason in issues.items()
+                                             if reason != 'not installed')
+    return result('needs_review', message, details=details)
 
 
 if __name__ == '__main__':

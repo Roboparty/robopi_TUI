@@ -11,11 +11,16 @@ ROBOPARTY_SKUS_FILE at it. /usr/share/roboparty/skus.json is only a placeholder.
 import json
 import os
 from pathlib import Path
+import platform
+
+from loader.board_context import board_id, normalize_board
+from loader.plugin_helpers import result
 
 ENV_FILE = 'ROBOPARTY_SKUS_FILE'
 SYSTEM_FILE = Path('/etc/roboparty/skus.json')
 SHARE_FILE = Path('/usr/share/roboparty/skus.json')
 PRODUCTS = ('rpo', 'rp1', 'rp1_24dof', 'rpo-sim', 'rp1-sim')
+BOARD_PRODUCTS = {'rdkx5': {'rpo'}, 'robopi2': {'rp1', 'rp1_24dof'}}
 FIELDS = {'sku', 'description', 'product', 'boards', 'dof', 'motor', 'imu', 'bms',
           'end_effector', 'camera', 'lidar', 'comm_board', 'head', 'microphone', 'sensors'}
 
@@ -145,6 +150,48 @@ def find(code, catalog=None):
     return None
 
 
+def _board_name(name):
+    board = normalize_board(name)
+    return 'x86_64' if board in ('x8664', 'amd64') else board
+
+
+def select(sku, board=None):
+    """Use exactly the same preflight for validation and factory writes."""
+    sku = str(sku or '').strip()
+    board = _board_name(board or board_id()[0] or platform.machine())
+    details = {'sku': sku, 'board': board}
+
+    def reject(message, status='needs_review'):
+        return None, board, result(status, message, details=details)
+
+    if not sku:
+        return reject('SKU code must not be empty', 'fail')
+    try:
+        catalog = load()
+    except ValueError as exc:
+        return reject(str(exc))
+    matches = [item for item in catalog['skus'] if isinstance(item, dict) and item.get('sku') == sku]
+    if not matches:
+        return reject(f'Unknown SKU: {sku}', 'fail')
+    problems = validate({'schema': 1, 'skus': matches})
+    if problems:
+        return reject('; '.join(problems), 'fail')
+    entry = matches[0]
+    product = entry['product']
+    declared = {_board_name(item) for item in entry.get('boards') or []}
+    if declared and board not in declared:
+        return reject(f'SKU {sku} is not declared for board {board}')
+    if board in BOARD_PRODUCTS and product not in BOARD_PRODUCTS[board]:
+        return reject(f'Product {product} is not supported on board {board}')
+    # Provisioning precedes motion software installation. Use only the catalog and board.
+    if board != 'x86_64' and board not in BOARD_PRODUCTS and not declared:
+        head = entry.get('head')
+        motion = entry.get('motor') or entry.get('dof') or (head and head.get('axes', 2))
+        if motion or board not in ('jetson', 'opi5pro', 'robopi5'):
+            return reject(f'No compatibility rule for {board}; declare boards in the SKU')
+    return entry, board, None
+
+
 def components(entry):
     """Build the assembly `components` block from a catalog entry."""
     comps = {}
@@ -171,21 +218,31 @@ def components(entry):
     return comps
 
 
+def _installed(value):
+    """Compare the catalog and component editors' encodings of absent hardware."""
+    if value is None or value == []:
+        return None
+    if isinstance(value, dict) and str(value.get('model', '')).strip().upper() == 'NONE':
+        return None
+    return value
+
+
 def mismatch(data):
-    """Problems when the current assembly differs from the selected catalog SKU."""
-    code = str((data or {}).get('sku') or '')
-    if not code:
-        return ['sku is empty']
-    try:
-        entry = find(code)
-    except ValueError:
-        return []
-    if entry is None:
-        return []
+    """Return changed names only. An unavailable reference cannot establish a match."""
+    code = data['sku']
+    matches = [item for item in load()['skus']
+               if isinstance(item, dict) and item.get('sku') == code]
+    if not matches:
+        raise ValueError('SKU not found in catalog')
+    if len(matches) != 1:
+        raise ValueError('Duplicate SKU in catalog')
+    if validate({'schema': 1, 'skus': matches}):
+        raise ValueError('Invalid catalog entry for this SKU')
+    entry = matches[0]
     expected = components(entry)
-    current = data.get('components') or {}
-    problems = []
-    for key, value in expected.items():
-        if current.get(key) != value:
-            problems.append(f'components.{key} does not match SKU {code}')
-    return problems
+    current = data.get('components', {})
+    changed = [key for key in expected.keys() | current.keys()
+               if _installed(current.get(key)) != _installed(expected.get(key))]
+    if 'product' in data and data['product'] != entry['product']:
+        changed.append('product')
+    return sorted(changed)

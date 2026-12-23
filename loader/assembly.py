@@ -3,7 +3,7 @@
 
 """Assembly (component) configuration stored in /etc/roboparty/product.json.
 
-The product identity written by RP059 is the parent record; this module only
+The product identity written by RP085 is the parent record; this module only
 adds the component selection under `components` and never reads the deployed
 robot.yaml.
 """
@@ -20,15 +20,23 @@ PRODUCT_FILE = Path(os.environ.get('ROBOPARTY_PRODUCT_FILE', '/etc/roboparty/pro
 # not part of this package, so it never shows up in the UI, results or source.
 
 
+class InvalidIdentity(ValueError):
+    """A present but malformed product record."""
+
+
 def load(path=PRODUCT_FILE):
     try:
         data = json.loads(Path(path).read_text(encoding='utf-8'))
     except FileNotFoundError as exc:
-        raise ValueError('product identity missing; run RP059 first') from exc
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError(f'invalid product identity: {exc}') from exc
-    if not isinstance(data, dict) or not data.get('provisioned', True):
-        raise ValueError('product identity is not provisioned')
+        raise ValueError('product identity missing; validate SKU with RP059, then apply with RP085') from exc
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise InvalidIdentity('invalid product identity JSON') from exc
+    except OSError as exc:
+        raise ValueError(f'cannot read product identity: {exc}') from exc
+    if not isinstance(data, dict):
+        raise InvalidIdentity('product identity must be an object')
+    if not data.get('provisioned', True):
+        raise ValueError('product identity is not provisioned; validate SKU with RP059, then apply with RP085')
     return data
 
 
@@ -50,22 +58,28 @@ def update(fields, path=PRODUCT_FILE):
     return data
 
 
+def _nonempty(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
 def validate(data=None, path=PRODUCT_FILE):
     """Return a list of problems in the parent assembly record."""
     data = load(path) if data is None else data
-    comps = components(data, path)
+    comps = data.get('components', {})
+    if not isinstance(comps, dict):
+        return ['components must be an object']
     problems = []
-    imu = comps.get('imu')
-    if isinstance(imu, dict) and not str(imu.get('model') or '').strip():
-        problems.append('imu model is empty')
-    bms = comps.get('bms')
-    if isinstance(bms, dict) and not str(bms.get('model') or '').strip():
-        problems.append('bms model is empty')
+    if data.get('dof') is not None and (type(data['dof']) is not int or data['dof'] < 0):
+        problems.append('product dof must be a non-negative integer')
+    for key in ('imu', 'bms', 'camera', 'lidar', 'comm_board', 'microphone'):
+        value = comps.get(key)
+        if value is not None and (not isinstance(value, dict) or not _nonempty(value.get('model'))):
+            problems.append(f'{key} requires a non-empty model')
     effector = comps.get('end_effector')
     if effector is not None:
         if not isinstance(effector, dict):
             problems.append('end effector must be an object or null')
-        elif not str(effector.get('model') or '').strip():
+        elif not _nonempty(effector.get('model')):
             problems.append('end effector model is empty')
         elif effector.get('model').upper() == 'NONE':
             if effector.get('count', 0) != 0:
@@ -85,9 +99,9 @@ def validate(data=None, path=PRODUCT_FILE):
                     or any(type(value) is not int or not 1 <= value <= 12 for value in arms)):
                 problems.append('dof arms are invalid')
                 arms = None
-            elif dof.get('total') != sum(arms):
+            elif type(dof.get('total')) is not int or dof['total'] != sum(arms):
                 problems.append('dof total does not match arm sum')
-            if arms and data.get('dof') and int(data['dof']) != sum(arms):
+            if arms is not None and 'dof' in data and data['dof'] != sum(arms):
                 problems.append('product dof does not match arm sum')
     motor = comps.get('motor')
     models = buses = None
@@ -109,14 +123,9 @@ def validate(data=None, path=PRODUCT_FILE):
                 problems.append('motor model count does not match bus count')
             if models and arms and len(models) != len(arms):
                 problems.append('motor count does not match dof arm count')
-    for key, label in (('camera', 'camera'), ('lidar', 'lidar'),
-                       ('comm_board', 'communication board')):
-        value = comps.get(key)
-        if isinstance(value, dict) and not str(value.get('model') or '').strip():
-            problems.append(f'{label} model is empty')
     head = comps.get('head')
     if head is not None:
-        if not isinstance(head, dict) or not str(head.get('model') or '').strip():
+        if not isinstance(head, dict) or not _nonempty(head.get('model')):
             problems.append('head motor model is empty')
         else:
             axes = head.get('axes', 2)
@@ -124,9 +133,6 @@ def validate(data=None, path=PRODUCT_FILE):
                 problems.append('head axes must be 0..4')
             elif head.get('model').upper() == 'NONE' and axes != 0:
                 problems.append('head axes must be 0 when model is NONE')
-    microphone = comps.get('microphone')
-    if isinstance(microphone, dict) and not str(microphone.get('model') or '').strip():
-        problems.append('microphone model is empty')
     sensors = comps.get('sensors')
     if sensors is not None:
         if not isinstance(sensors, list):
@@ -134,12 +140,12 @@ def validate(data=None, path=PRODUCT_FILE):
         else:
             for entry in sensors:
                 if (not isinstance(entry, dict)
-                        or not str(entry.get('type') or '').strip()
-                        or not str(entry.get('model') or '').strip()):
+                        or not _nonempty(entry.get('type'))
+                        or not _nonempty(entry.get('model'))):
                     problems.append('other sensors need non-empty type and model')
                     break
-    if not str(data.get('sku') or '').strip():
-        problems.append('sku is empty')
+    if data.get('sku') is not None and not isinstance(data['sku'], str):
+        problems.append('sku must be text')
     return problems
 
 

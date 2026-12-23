@@ -7,12 +7,10 @@
 import datetime
 import json
 import os
-import platform
 from pathlib import Path
 import uuid
 
 from loader import assembly, product_profile, skus
-from loader.board_context import board_id, normalize_board
 from loader.plugin_helpers import atomic_write, plugin_params, result
 
 PRODUCT_FILE = assembly.PRODUCT_FILE
@@ -59,7 +57,7 @@ PLUGIN = {
     'clients': ['tui'],
     'author': 'wentywenty',
     'name': 'Apply SKU to product identity',
-    'version': '1.3',
+    'version': '1.4',
     'lifecycle': 'testing',
     'kind': 'action',
     'generic': False,
@@ -77,7 +75,7 @@ PLUGIN = {
     ],
     'documentation': {
         'title': '应用 SKU（写产品身份）',
-        'criterion': '校验所选 SKU 后写 /etc/roboparty/product.json 和 /boot/config/product.json，'
+        'criterion': '执行与 RP059 相同的 SKU 和板卡兼容性校验，无需安装运控软件，force 不可跳过；写 /etc/roboparty/product.json，出厂目录可用时另写 /boot/config/product.json，'
                      '包含 product/profile/dof/capabilities/components/factory_id；已有出厂身份默认拒绝覆盖；结果不输出型号。',
     },
 }
@@ -87,29 +85,10 @@ def probe(sku, force='no', board=None, product_file=PRODUCT_FILE,
           factory=factory_dir(), template=TEMPLATE, require_root=True, now=None):
     if require_root and os.geteuid() != 0:
         return result('fail', 'Root privileges required')
-    sku = str(sku or '').strip()
-    if not sku:
-        return result('fail', 'SKU code must not be empty')
-    try:
-        catalog = skus.load()
-    except ValueError as exc:
-        return result('needs_review', str(exc))
-    entry = skus.find(sku, catalog)
-    if entry is None:
-        return result('fail', f'Unknown SKU: {sku}')
-    problems = skus.validate({'schema': 1, 'skus': [entry]})
-    if problems:
-        return result('fail', '; '.join(problems), details={'sku': sku})
-    board = normalize_board(board or board_id()[0] or platform.machine())
-    if board in ('x8664', 'amd64'):
-        board = 'x86_64'
-    product = str(entry.get('product') or '')
-    if product not in skus.PRODUCTS:
-        return result('error', f'Unsupported product: {product}')
-    declared = {normalize_board(item) for item in entry.get('boards') or []}
-    if declared and board not in declared:
-        return result('needs_review', f'SKU {sku} is not declared for board {board}',
-                      details={'sku': sku, 'board': board})
+    entry, board, error = skus.select(sku, board)
+    if error:
+        return error
+    product = entry['product']
     generation = generation_of(factory, product_file)
     if generation and str(force).lower() not in ('yes', 'true', '1'):
         return result('needs_review', 'Factory identity already provisioned; set force=yes to replace',
