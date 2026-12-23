@@ -12,14 +12,15 @@ from loader.plugin_helpers import read_text, result
 
 PLUGIN = {
     'id': 'RP013',
-    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson'],
+    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
     'name': 'GSUSB USB-CAN interface',
     'version': '1.2',
     'lifecycle': 'testing',
     'safety': 'passive',
-    'category': 'USB',
+    'category': 'usb',
+    'component': ['motor', 'bsp'],
     'requires': ['usb'],
     'depends_on': [],
     'timeout_s': 5,

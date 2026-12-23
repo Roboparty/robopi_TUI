@@ -14,14 +14,15 @@ from loader.plugin_helpers import read_text, result
 
 PLUGIN = {
     'id': 'RP007',
-    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson'],
+    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
     'name': 'CAN interface inventory',
     'version': '1.0',
     'lifecycle': 'testing',
     'safety': 'passive',
-    'category': 'Interfaces',
+    'category': 'interfaces',
+    'component': ['motor', 'bsp'],
     'requires': ['can'],
     'timeout_s': 15,
     'documentation': {

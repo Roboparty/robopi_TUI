@@ -14,14 +14,15 @@ from loader.plugin_helpers import plugin_params, result
 
 PLUGIN = {
     'id': 'RP028',
-    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson'],
+    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui'],
     'author': 'wentywenty',
     'name': 'ADB gadget control',
     'version': '1.0',
     'lifecycle': 'testing',
     'kind': 'action',
-    'category': 'Interfaces',
+    'category': 'interfaces',
+    'component': ['rpserver', 'bsp'],
     'capabilities': ['adb'],
     'batch': False,
     'safety': 'active',

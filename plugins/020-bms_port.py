@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import shlex
 
+from loader import deb_assets
 from loader.plugin_helpers import result
 
 
@@ -17,16 +18,17 @@ PLUGIN = {
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
     'name': 'BMS port readiness',
-    'version': '1.0',
+    'version': '1.1',
     'lifecycle': 'testing',
     'safety': 'passive',
-    'category': 'BMS',
+    'category': 'bms',
+    'component': ['bms'],
     'requires': [],
     'capabilities': ['bms'],
     'timeout_s': 5,
     'documentation': {
         'title': 'BMS 端口就绪',
-        'criterion': 'BMS 类型与端口已配置，相应 CAN 接口或串口存在；不证明通信。',
+        'criterion': 'BMS 类型与端口已配置且相应 CAN/串口存在；附带 `roboparty-bms` 版本与 `bms.service` 状态。不证明通信。',
     },
 }
 
@@ -67,7 +69,10 @@ def probe(config=CONFIG, net_root=NET_ROOT):
     message = ('BMS port exists; communication was not tested' if present
                else 'Configured BMS port is missing')
     return result(status, message,
-                  details={'type': kind, 'port': port, 'port_type': port_type})
+                  details={'type': kind, 'port': port, 'port_type': port_type,
+                           'package': 'roboparty-bms',
+                           'package_version': deb_assets.version('roboparty-bms'),
+                           'service': deb_assets.unit_states(['bms.service']).get('bms.service')})
 
 
 if __name__ == '__main__':

@@ -30,7 +30,8 @@ PLUGIN = {
     'version': '2.0',
     'lifecycle': 'testing',
     'safety': 'active',
-    'category': 'USB',
+    'category': 'motor',
+    'component': ['motor', 'bsp'],
     'batch': False,
     'confirm': 'Reset the HPM MCU on GPIO4_B5 for the selected cycles? HPM USB and can0-can3 will disconnect. Stop motor control first. The HPM reset monitor will be paused and restored.',
     'inputs': [

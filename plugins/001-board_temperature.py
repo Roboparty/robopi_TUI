@@ -18,7 +18,8 @@ PLUGIN = {
     'lifecycle': 'testing',
     'generic': True,
     'safety': 'passive',
-    'category': 'System',
+    'category': 'system',
+    'component': ['bsp'],
     'requires': ['thermal'],
     'timeout_s': 5,
     'documentation': {

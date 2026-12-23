@@ -44,11 +44,11 @@ python3 loader/plugin_executor.py --env csharp --list --no-save
 在仓库根目录操作。本地静态校验与单元测试需要 Python 3 和 `python3-yaml`；构建 Debian 包需要 `debhelper`。
 
 - **修改现有插件**：先在 [plugins/STATUS.md](plugins/STATUS.md) 中查找编号，再编辑对应的 `plugins/NNN-name.py`。调整判据时必须同步更新顶层 `PLUGIN['documentation']['criterion']` 与 `probe()` 实际逻辑——只改文档不会改变行为，只改代码也不会自动刷新清单。
-- **新增插件**：先核对 [plugins/STATUS.md](plugins/STATUS.md) 选择下一个未占用编号（`RP057` 保留给模板示例，`RP060`–`RP067` 已占用，当前新增请从 **`RP068`** 起；不得复用或重排旧编号），从 `loader/examples/057-example.py` 复制后改写：
+- **新增插件**：先核对 [plugins/STATUS.md](plugins/STATUS.md) 选择下一个未占用编号（`RP057` 保留给模板示例，`RP060`–`RP085` 已占用，当前新增请从 **`RP086`** 起；不得复用或重排旧编号），从 `loader/examples/057-example.py` 复制后改写：
 
 ```bash
-cp loader/examples/057-example.py plugins/068-example_check.py
-# 编辑新文件：文件名 068 对应 PLUGIN['id'] = 'RP068'；实现 probe() 并填写真实判据
+cp loader/examples/057-example.py plugins/086-example_check.py
+# 编辑新文件：文件名 086 对应 PLUGIN['id'] = 'RP086'；实现 probe() 并填写真实判据
 python3 loader/plugin_validator.py
 python3 loader/generate_plugin_status.py --write
 python3 loader/generate_plugin_status.py --check
@@ -83,7 +83,7 @@ python3 loader/plugin_executor.py --list --no-save
 | `loader/plugin_helpers.py` | 插件共享工具：`plugin_params`、`result`、`read_text`、`atomic_write`。 |
 | `loader/task_protocol.py`、`task_catalog.py`、`task_runtime.py`、`studio_api.py` | JSON-RPC 2.0 协议分发、任务注册、systemd 瞬态服务持久运行时、共享维护锁及旧版 API v1 兼容适配器。 |
 | `loader/board_backend.py`、`board_snapshot.py`、`board_packages.py`、`board_log_cleanup.py`、`apt_prepare.py`、`motor_status.py`、`acceptance.py`、`software_sn.py` | 板端快照、APT 源与内核钉扎准备、全系统升级、HPM 刷写与 CAN 检查、旧日志安全清理、电机只读状态、按 SN 验收索引、整机软件 SN 密钥派生。 |
-| `plugins/` | 66 项编号插件（`RP001`–`RP067`，不含保留号 `RP057`）。见 [plugins/STATUS.md](plugins/STATUS.md) 与 [plugins/README.md](plugins/README.md)。 |
+| `plugins/` | 84 项编号插件（`RP001`–`RP085`，不含保留号 `RP057`）。见 [plugins/STATUS.md](plugins/STATUS.md) 与 [plugins/README.md](plugins/README.md)。 |
 | `scripts/` | 独立运维/产线脚本：`deploy_motorlro_params.py`（见 [scripts/README.md](scripts/README.md)）、`provision_software_sn.py`。 |
 | `loader/examples/` | 未注册插件模板（`057-example.py`）。 |
 | `loader/tests/` | 主机侧 `unittest` 回归测试（仅本地保留，不纳入 Git 跟踪、不随 `.deb` 分发）。 |
@@ -95,20 +95,27 @@ python3 loader/plugin_executor.py --list --no-save
 
 ## 插件系统与功能覆盖
 
-当前共包含 **66 项**插件（`RP001`–`RP067`，`RP057` 保留为示例模板），其中 `test` 42 项、`action` 24 项；`generic=True` 35 项；支持 C# 客户端调用 33 项；当前生命周期均为 `testing`。
+当前共包含 **84 项**插件（`RP001`–`RP085`，`RP057` 保留为示例模板），其中 `test` 50 项、`action` 34 项；`generic=True` 34 项；支持 C# 客户端调用 40 项；当前生命周期均为 `testing`。
 
 ### 功能类别
 
-| 类别 | 覆盖内容 |
+菜单分类 `PLUGIN['category']` 是单值，按“测什么”分组，每个插件只出现一次；deb 组件归属放在 `component` 数组里，只用于状态清单和报表。
+
+| 分类 | 覆盖内容 |
 | --- | --- |
-| **System** | 板卡温度、镜像出厂身份（Armbian / Jetson L4T）、已安装 RoboParty 包、APT 更新与升级、板卡序列号、SSH、启动目标、主机名、CPU 调频、密码、自动登录、sudo、journald、根目录 Overlay、启动分区写保护、TUI 更新、整机软件 SN、产品身份初始化、Systemd 失败服务、Jetson GPU/CUDA/TensorRT 实算检测、系统基础资源快照。 |
-| **Network** | 接口清单（驱动/速率/IPv4）、RoboParty APT 源、指定接口 Ping、Wi-Fi 连接与只读诊断、蓝牙只读诊断、代理、可预测网卡名、Wi-Fi 省电、链路本地回退。 |
-| **Hardware** | PCIe 设备与驱动绑定、RTC 实时时钟与掉电保持检查。 |
-| **Interfaces & CAN** | CAN 接口清单、HiPNUC udev/波特率/固件、ADB gadget 状态与控制、GPIO 快照、设备树 Overlay、VNC、HPM EtherCANFD 刷写、Jetson CAN 引脚复用只读核查。 |
-| **USB** | USB 设备清单、USB 3.0 扩展坞与 SuperSpeed 外设、GSUSB USB-CAN 接口、RoboPi2 HPM 复位与恢复压力测试。 |
-| **Serial** | 串口清单、串口 getty、串口收发/回环/互测、RS485 收发。 |
-| **Display & Localisation** | DRM 连接与模式（含 Jetson 显示模块服务根因诊断）、X11/Labwc 熄屏、时区、区域设置。 |
-| **Addon / BMS / Motor** | 灯板与 Addon 就绪/LED 目视/SIG 输出、BMS 端口/实时数据/固件/重启、电机错误只读快照、RoboPi2 can0–can3 LRO 电机参数批量写入。 |
+| **system** | 板温、镜像身份、APT/包、序列号、主机名/时区/locale、CPU、密码/自动登录/sudo、journal、根目录 Overlay、boot 分区、Systemd、PCIe、RTC、系统快照、TUI 更新、整机 SN、产品身份。 |
+| **network** | 网口清单与连通性、Wi-Fi 连接/诊断/省电、蓝牙诊断与配对、有线链路/iperf3、SSH/VNC、代理、可预测网卡名、链路本地回退。 |
+| **interfaces** | CAN 清单、HiPNUC、ADB gadget、GPIO、设备树 Overlay、Jetson CAN pinmux。 |
+| **usb** | USB 设备清单、USB 3.0 Hub、GSUSB USB-CAN。 |
+| **serial** | 串口清单、getty、收发/回环/互测、RS485。 |
+| **display** | 显示连接器、熄屏。 |
+| **motor** | HPM EtherCANFD 刷写/复位压测、LRO 参数写入、电机错误快照。 |
+| **ai** | NPU 模型加载与单帧推理、GPU 设备与渲染器、Jetson GPU/CUDA/TensorRT。 |
+| **imu** | IMU 型号组装配置（RP073）。 |
+| **addon** | 灯板/Addon 就绪、LED 目视、SIG 双输出。 |
+| **bms** | BMS 端口、服务与实时数据、固件版本、重启通信。 |
+
+`component` 取值与 deb 组件对齐：`bsp`、`rpserver`、`motor`、`imu`、`dts`、`inference`、`addon`、`bms`；一个插件可声明多个组件。
 
 ### 平台适配与三层过滤
 
@@ -119,14 +126,14 @@ python3 loader/plugin_executor.py --list --no-save
 2. **板卡 `station` 匹配**：
    - `loader/board_context.py` 按 `/etc/armbian-release` → `/proc/device-tree/model` → `/etc/nv_tegra_release` 动态识别当前板型（`robopi2`、`rdkx5`、`opi5pro`、`jetson`）。
    - 对于 `generic=False` 的板卡专用插件，`loader/plugin_catalog.py` 会校验当前板型是否在 `PLUGIN['station']` 中；不在则标记为不可用（缺失 `station:<board>`）并跳过。
-   - 当前分布：四板通用 48 项、`robopi2/rdkx5/opi5pro` 13 项、仅 `robopi2` 3 项（`RP014`、`RP024`、`RP025`）、仅 `jetson` 2 项（`RP062`、`RP066`）。
+   - 当前分布：四板通用 36 项、五板通用 30 项（含 `robopi5`）、`robopi2/rdkx5/opi5pro` 12 项、`robopi2/rdkx5/opi5pro/robopi5` 1 项、仅 `robopi2` 3 项（`RP014`、`RP024`、`RP025`）、仅 `jetson` 2 项（`RP062`、`RP066`）。
 3. **运行能力与产品门控（`requires` + `capabilities`）**：
-   - `requires` 检查当前系统是否存在对应硬件或工具（`thermal`、`network`、`usb`、`can`、`udc`、`drm`、`gpio`、`serial`、`apt`、`jetson`、`pcie`、`rtc`、`systemd`），缺失则跳过。
+   - `requires` 检查当前系统是否存在对应硬件或工具（`thermal`、`network`、`usb`、`can`、`udc`、`drm`、`gpio`、`serial`、`apt`、`jetson`、`pcie`、`rtc`、`systemd`、`npu`、`bluetooth`、`ethernet`、`gpu`），缺失则跳过。
    - `capabilities` 按 `/etc/roboparty/product.json` 进行产品级裁剪（支持 `bms`、`camera`、`addon`、`hipnuc`、`hpm`、`lro`、`adb`、`head`、`hand`、`lidar`）。未配置时按板型推导默认值：`robopi2`/`opi5pro`→`rp1`、`rdkx5`→`rpo`、`jetson`→`jetson`（仅 `adb=True`，其余外设能力默认 `False`）。
 
 ### TUI 展示与执行语义
 
-- **菜单可见性**：TUI 默认仅显示 `official` 插件；当系统中尚无任何 `official` 插件时，主菜单自动回退显示 `testing` 插件并给出提示；切换 **Developer mode** 可浏览全部 66 项（含 `All plugins`、`deprecated` 和仅 C# 项）。废弃项和仅 C# 项在 TUI 中禁止运行。
+- **菜单可见性**：TUI 默认仅显示 `official` 插件；当系统中尚无任何 `official` 插件时，主菜单自动回退显示 `testing` 插件并给出提示；切换 **Developer mode** 可浏览全部 84 项（含 `All plugins`、`deprecated` 和仅 C# 项）。废弃项和仅 C# 项在 TUI 中禁止运行。
 - **终端体验**：弹窗尺寸随终端大小动态调整；运行期间显示进度提示框；执行完成后通过 `TUI/result_formatter.py` 渲染摘要和对齐表格，并可通过底部 **Raw JSON** 按钮切换原始 JSON 报告。
 - **隔离与结果语义**：
   - 每次插件运行均启动独立子进程并启用 `PYTHONDONTWRITEBYTECODE=1`（防止在 `adb shell` 等环境下生成全局可写 `__pycache__`）。
@@ -200,6 +207,9 @@ python3 ${ROBOOS_PREFIX:-/opt/roboparty}/lib/robopi-tui/loader/studio_api.py act
 - **RP025（LRO 电机参数批量写入，仅 RoboPi2）**：调用 `scripts/deploy_motorlro_params.py --mode write --config <快照> --parallel`，限定配置中出现的 `can0`–`can3`。TUI 内支持自动查找 `rp1_24dof`、`rp1` 或手填自定义绝对路径（查找范围涵盖 `${ROBOOS_PREFIX:-/opt/roboparty}/share/roboparty_inference/robots` 及常见 `roboparty_deploy` 目录，存在多份不同文件时中止并提示手动指定）。CLI 可使用 `--run RP025 --motor-config /绝对路径/robot.yaml`。需安装 `can-utils`；写入含 `CAN_TIMEOUT=0` 及 Pn 参数，**成功后必须重新给电机上下电**。详见 [scripts/README.md](scripts/README.md)。
 - **RP046（X11/Labwc 熄屏）**：X11 模式原子写入/删除 `/etc/X11/xorg.conf.d/10-blanking.conf`；Labwc 模式管理用户与 greeter 的 autostart。
 - **安全红线（2026-10-22 can0 事故）**：CAN 波特率/重启修改、电机使能与运动、头部电机查询、CAN/电机发帧压测均保持锁定，**严禁通过插件绕开安全限制**。
+- **SKU 出厂流程**：可以先登记 SKU，再安装运控软件。RP059 只读校验，RP085 确认后写入产品身份，两者均不依赖 `robot.yaml`。RP078 只读比对当前组件与 SKU 目录。结构或数量错误返回 FAIL，合法改装或无法核对返回 REVIEW，一致返回 PASS。`force=yes` 只允许覆盖，不绕过校验。
+- **板卡限制**：TUI 自动识别板卡，操作员输入 SKU 编码即可。RoboPi2 仅允许 `rp1`、`rp1_24dof`，RDK X5 仅允许 `rpo`。这两类板卡可省略 `skus.json` 中的 `boards`，填写时只能进一步缩小范围。其他受支持的实机板卡如有电机、自由度或活动头部，须由目录维护者预先在 `boards` 中列出。Jetson、OPi5Pro、RoboPi5 的纯算力配置可省略该字段。
+- **复测**：批量 RTC 使用 RP063，RP070 单项可调偏差并查看 `hwclock`。RP065 与 RP069 的 `show` 共用只读诊断。RP071 提供对端时需支持 `--bind-dev` 的 iperf3 及相应权限，绑定失败不会改用默认路由重试。RP072 仅识别 GPU，不执行 RP062 的 Jetson CUDA 运算。
 - **验收声明**：主机侧单元测试、静态格式校验与 CI 打包成功均不能替代实机与工装验收。
 
 ---

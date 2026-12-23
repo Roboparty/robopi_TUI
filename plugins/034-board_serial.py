@@ -20,7 +20,8 @@ PLUGIN = {
     'version': '1.0',
     'lifecycle': 'testing',
     'kind': 'test',
-    'category': 'System',
+    'category': 'system',
+    'component': ['bsp'],
     'safety': 'passive',
     'timeout_s': 5,
     'documentation': {

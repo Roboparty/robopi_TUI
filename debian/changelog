@@ -1,3 +1,16 @@
+robopi-tui (1.1.13) unstable; urgency=medium
+
+  * Add RP068-RP085 for component diagnostics, SKU-based provisioning and
+    assembly checks. RP059 now validates the SKU without writing it.
+  * Validate SKU and board compatibility before motion software installation
+    in both RP059 and RP085.
+  * Distinguish GPU identification from CUDA computation, reject software
+    renderer results and report renderer query errors.
+  * Check Ethernet speed and duplex and bind iperf3 to the selected device.
+  * Share RTC and Bluetooth diagnostics and flag empty Bluetooth scans.
+
+ -- MsFANRUI <3157422574@qq.com>  Wed, 23 Dec 2026 16:08:01 +0800
+
 robopi-tui (1.1.12) unstable; urgency=medium
 
   * RP002: accept VENDOR `robo-os` from the build as well as the legacy

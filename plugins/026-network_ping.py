@@ -14,7 +14,7 @@ from loader.plugin_helpers import plugin_params, result
 
 PLUGIN = {
     'id': 'RP026',
-    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson'],
+    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui', 'csharp'],
     'author': 'wentywenty',
     'name': 'Network reachability',
@@ -22,7 +22,8 @@ PLUGIN = {
     'lifecycle': 'testing',
     'generic': True,
     'kind': 'test',
-    'category': 'Network',
+    'category': 'network',
+    'component': ['rpserver', 'bsp'],
     'batch': False,
     'safety': 'query',
     'requires': ['network'],

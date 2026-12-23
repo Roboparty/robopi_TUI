@@ -21,7 +21,8 @@ PLUGIN = {
     'version': '1.0',
     'lifecycle': 'testing',
     'safety': 'passive',
-    'category': 'CAN',
+    'category': 'interfaces',
+    'component': ['dts', 'motor'],
     'requires': ['jetson'],
     'timeout_s': 5,
     'documentation': {

@@ -12,7 +12,7 @@ from loader.plugin_helpers import plugin_params, result
 
 PLUGIN = {
     'id': 'RP051',
-    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson'],
+    'station': ['robopi2', 'rdkx5', 'opi5pro', 'jetson', 'robopi5'],
     'clients': ['tui'],
     'author': 'wentywenty',
     'name': 'Predictable network names',
@@ -20,7 +20,8 @@ PLUGIN = {
     'lifecycle': 'testing',
     'generic': True,
     'kind': 'action',
-    'category': 'Network',
+    'category': 'network',
+    'component': ['rpserver', 'bsp'],
     'batch': False,
     'safety': 'active',
     'confirm': 'Change network interface naming? Names may change after reboot.',

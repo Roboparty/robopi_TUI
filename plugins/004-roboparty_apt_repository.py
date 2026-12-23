@@ -22,7 +22,8 @@ PLUGIN = {
     'lifecycle': 'testing',
     'generic': True,
     'safety': 'passive',
-    'category': 'Network',
+    'category': 'system',
+    'component': ['bsp'],
     'requires': ['apt'],
     'timeout_s': 15,
     'documentation': {

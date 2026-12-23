@@ -30,7 +30,8 @@ PLUGIN = {
     'version': '2.2',
     'lifecycle': 'testing',
     'safety': 'active',
-    'category': 'Motor',
+    'category': 'motor',
+    'component': ['motor'],
     'batch': False,
     'confirm': 'Write motion-team parameters to ALL configured LRO motors on can0-can3? Stop motion control first. This also sets CAN_TIMEOUT=0 (timeout protection disabled) and writes Pn settings. Power-cycle the motors after success.',
     'inputs': [

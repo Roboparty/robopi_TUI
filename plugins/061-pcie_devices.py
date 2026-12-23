@@ -22,7 +22,8 @@ PLUGIN = {
     'lifecycle': 'testing',
     'generic': True,
     'safety': 'passive',
-    'category': 'Hardware',
+    'category': 'system',
+    'component': ['bsp'],
     'requires': ['pcie'],
     'timeout_s': 10,
     'documentation': {
